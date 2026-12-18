@@ -16,3 +16,4 @@ Edits apply on Save; whenever a value differs from the official default, a Resto
 - On-demand re-view: the model can call `mm_view_image` to view an archived original (image-capable routes only).
 - Saving the pixel budget applies it to every current pi-ai model route; Restore default also clears those per-route overrides.
 - **Master switch = the toggle at this page's top-right (symmetric)**: on = takeover (absent pixel-budget rows auto-filled); off = automatic handover back to the official default (rows still equal to the plugin's applied value are cleared; divergent manual values survive); settings persist across toggles.
+- Compatible with DSH 0.2.2–0.3.x (since v0.0.4).

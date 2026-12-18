@@ -78,3 +78,64 @@
 
 - 技术债：无新增。
 - 沙箱双 profile 冒烟（0.3.x 与 0.2.2-rc.5 禁用/启用、控制台无 arity warn）按任务书属 D9 批量执行，此处记待验。
+
+## D3
+
+- 状态：已完成（待独立审核 R2）
+- 提交：`fix(deps): align declarations and devDeps to DSH 0.3 line`
+
+### 改动文件清单
+
+- `package.json`：peer `@deepseek-ai/dsh-llm` → `>=0.2.0-rc.1 <0.4.0`（cordis peer 不动 `>=4.0.1-rc.1 <5`）；`engines` 增 `"dsh": ">=0.2.0-rc.1 <0.4.0"`（与 peer 同 range 双声明，node 键保留 `>=22.19`）；devDeps：增 `@deepseek-ai/cordis: "4.1.0"`（lockfile 现值副本）与 `@deepseek-ai/dsh-llm: "0.3.0-rc.1"`、`dsh-client-ui-primitives`/`dsh-client-ui-settings` → `0.3.0-rc.1`、**`dsh-client-store` 整行移除**（裁定 3/F2）；pretest 路径 → `src/client/settings-form/form-model.ts`（0.3.0-rc.1 布局，tarball 实测在档）**并增第二输入 `tests/stubs/dsh-client-store.d.ts`**（缘由见下节）。
+- `pnpm-lock.yaml`：`pnpm install` 刷新，同 commit 提交。
+- `docs/plugin-page.zh.md`：行为说明尾部加「兼容 DSH 0.2.2–0.3.x（v0.0.4 起）」。
+- `docs/plugin-page.en.md`：Behavior 尾部加「Compatible with DSH 0.2.2–0.3.x (since v0.0.4)」。
+- `tests/stub-css-loader.mjs`：resolve 钩子前置一条 `@deepseek-ai/dsh-client-store` → `tests/stubs/dsh-client-store.js` 的具名导出 stub 重定向（下节）。
+- `tests/stubs/dsh-client-store.d.ts`（新）+ `tests/stubs/dsh-client-store.js`（新）：见下节。
+
+### F2 移除的传递性影响与复现台适配（R2 重点）
+
+- **事实**：官方 form-model（0.2.2-rc.5 与 0.3.0-rc.1 两线相同，后者 `src/client/settings-form/form-model.ts:16`）以**值**导入 `import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'`（`bind()` :226 实调用）。F2 的「全仓零消费」grep 面（src/client/tests/cordis.patch.yml）未覆盖 pretest 传递链——该 devDep 实为「真模型复现台」的承载钉，非纯脚手架残留；primitives tarball 自身不声明该依赖（host-ambient 设计，宿主注入）。
+- **实测复现**：移除后首个 `pnpm test` 即 pretest 红——`error TS2307: Cannot find module '@deepseek-ai/dsh-client-store'`（tsc 无 CLI 级 paths/压制手段；pnpm 严格布局下全图无该包，`.pnpm` 隐藏提升亦无）。运行时侧同理：`.compiled/form-model.js` 顶部保留该 import，且既有 loader 的兜底空模块 stub（仅 `export default {}）无法满足具名导入（链接期报错）。
+- **适配**（维持裁定 3 出清终态 + 裁定 4 真模型复现台，双裁定不破）：
+  1. tsc 侧：pretest 增第二输入 `tests/stubs/dsh-client-store.d.ts`（ambient `declare module`，契约逐字段镜像 dsh-v0.3.0-rc.1 `packages/client/store/src/client/{index,contract}.ts`）。声明文件不参与 tsc outDir 公共源目录计算（仅 non-declaration 输入计入），实测产物仍落 `.compiled/form-model.js`，且与 0.3.0-rc.1 官方 src 直接编译输出 **byte-identical**（diff 实证）。
+  2. 运行时侧：loader 前置重定向到 `tests/stubs/dsh-client-store.js`——`createSnapshotStore` 的 sync-flush 语义移植（官方默认 flush 'sync' 路径：`set` 整体替换并同步通知、`subscribe` 返回退订器）；模型/卡片仅消费 set/subscribe/getSnapshot 三成员（`client/index.js:381` bind、`:203` useSyncExternalStore）。复现台主体（SettingsFormModel 暂存/shell/save/reset 全部逻辑）仍为官方源码 tsc 直出，仅 host-ambient store 原语经 stub 供给——与该台既有 react 供给方式（mini-react 桩）同构。
+- **对 F2 结论的修正记录**：F2 判据「零消费」应修正为「产品面零消费（src/client/cordis.patch.yml）」；devDep 移除后需以测试面 stub 承接。出清收益已足额兑现（见 lockfile 节）。
+
+### semver 双值断言（验收①）
+
+- 环境：nvm node v22.23.2；仓内 node_modules 无 semver，temp 目录 `npm install semver@7`（npmmirror）后绝对路径 require。
+
+```
+range: >=0.2.0-rc.1 <0.4.0
+satisfies 0.3.0-rc.1 (includePrerelease:true) = true
+satisfies 0.3.0    (includePrerelease:true) = true
+ASSERTION PASSED: both values match
+```
+
+- 附测（任务书备选形态）：`npx -y semver@7 -r ">=0.2.0-rc.1 <0.4.0" 0.3.0` 输出 `0.3.0` exit 0；同命令于 `0.3.0-rc.1` exit 1 无输出——CLI 默认不含 includePrerelease，semver 预发布排除规则（预发布仅在同 [major,minor,patch] 元组且比较子亦带预发布时参与）拒之。**故验收以 includePrerelease:true 的 node 断言为准**（任务书验收①原文即此形态）；该规则也正是 CG-05「把 prerelease 参与规则收进 engines 面」的背景。
+
+### install / test 计数（验收②）
+
+- `pnpm install`（内嵌 pnpm 自切 v10.11.0）：Done in 3.2s；primitives/settings 0.3.0-rc.1、dsh-llm 0.3.0-rc.1 入 devDeps。
+- `pnpm test`：**99/99**（`# tests 99 / # pass 99 / # fail 0`，duration 217.6ms，pretest tsc 通过）。与 D2 后基线持平，无删例。
+- **repro-form-model.test.js：8/8 零断言差异**——0.3.0-rc.1 官方 SettingsFormModel 行为与 0.2.2-rc.5 断言完全兼容（V1.A–V1.H 原样全绿，断言改动数 0）。contract.test.js 未锁 devDep 版本号/路径，无需同步（`engines.node.startsWith('>=22')` 断言不受 engines.dsh 新键影响）。
+
+### lockfile 变化摘要
+
+- 出清兑现：`dsh-client-store`、`react@18.3.1`、`zustand@4.4.7`、`immer`、`use-sync-external-store` 在新 lockfile 中 **grep 0 命中**（F2 收益足额）。
+- 0.3.0-rc.1 线引入：`dsh-error@0.3.0-rc.1`（dsh-llm 新依赖）、dsh-brand/timeout/typert-protocol/util-crypto/util-values 0.2.0-rc.2 → 0.3.0-rc.1、cosmokit 1.8.6 → 1.10.1（传递）。
+- importers 面貌：cordis/dsh-llm 的 peer 记录段消失、同名条目并入 devDependencies 段——pnpm 对「同名 peer + devDep」去重记录的正常行为；**发布面不受影响**（tarball 内 package.json 仍带 peerDependencies 双声明，宿主准入按 peer/engines 判定）。
+- 已知非阻断警告：primitives/settings 及 dsh-llm 0.3.0-rc.1 子树的 peer `@deepseek-ai/cordis@~4.2.0` 在 devDep 4.1.0 下报 unmet peer warning（`found 4.1.0`）——按任务书 cordis devDep 保持 lockfile 现值副本 4.1.0、peer range 不动（0.3 线宿主 vendored 4.2.0 已覆盖），开发树两版本并存无行为影响。
+
+### npm pack --dry-run 白名单（验收③）
+
+- 双卡与 locale 在列：`docs/plugin-page.en.md`（1.7kB）、`docs/plugin-page.zh.md`（1.5kB）、`locale/en.json`、`locale/zh.json`。
+- 治理文档零泄漏：docs/takeover、docs/upgrade 均不在 17 文件清单内；根目录两个历史 tgz 亦不在列。
+- 其余在列：src/ 7 文件、client/index.js、cordis.patch.yml、README、CHANGELOG、LICENSE、package.json；shasum `e58b4a48…`，package 36.5 kB / unpacked 97.4 kB。
+
+### 遗留与移交
+
+- 技术债：无新增（stub 为有源锚的测试基础设施，非遗债）；F2 判据修正已记录于上，供 R2 追认裁定 3 终态时参照。
+- 沙箱双 profile 冒烟按任务书属 D9 批量执行。
+- 0.3.x profile 实装准入（peer/engines 放宽后的真实安装面）由后续任务验证。
