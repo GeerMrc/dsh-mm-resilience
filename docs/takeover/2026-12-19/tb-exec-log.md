@@ -39,3 +39,42 @@
 
 - 技术债：无新增（自建 registry 的裁定依据已锚注释；若 D3 后续声明面拓宽引入 `@deepseek-ai/dsh-tools` peer，可评估改回官方类导入，行为等价）。
 - 沙箱双 profile 冒烟按任务书属 D9 批量执行。
+
+## D2
+
+- 状态：已完成（待独立审核）
+- 提交：`fix(client): dual-form listBundles fallback for 0.2/0.3 gateway arity`
+
+### 0.2 线 descriptor 补核结论（任务书前置要求）
+
+**dsh-v0.2.2-rc.5 的 listBundles 为真零参、无隐藏形参**，三重证据：
+1. `git show dsh-v0.2.2-rc.5:packages/boot/plugin-manager/src/index.ts:500` — `@Remote listBundles(): Promise<BundleInfo[]>`，声明形参为零。
+2. api-catalog（dsh-v0.2.2-rc.5 `packages/extensions/tool-cordis/src/api-catalog.ts:2481`）该条目 `parameters: []` — 空参数数组。
+3. 无隐藏形参排除：descriptor 的可选注入面只有两种——`cancellation`（仅当方法声明 `signal` 形参时置位，两线 listBundles 均无）与 context/scope projection（listBundles 为普通 direct Remote 方法，无 lookup 形参）。故 `prepareInvocation` 的 `expected` 恒为 0：调 `listBundles({})` 抛 `client api: pluginManager/listBundles expected 0 argument(s), got 1`。
+
+0.3 侧对照：dsh-v0.3.0-rc.1 `packages/boot/plugin-manager/src/index.ts:526` `listBundles(options?: ListBundlesOptions)`，api-catalog `parameters: [{ name: 'options', … }]`，官方 client 自身即调 `listBundles({})`（`packages/client/ui-plugin-manager/src/client/manager-store.ts:1168`、`plugin-reference.ts:110`）；零参调用抛 `expected 1 argument(s), got 0`。
+
+### fallback 形态取舍
+
+- **抛型实读结论**：两线 `prepareInvocation`（`packages/api/gateway/src/client/index.ts`，0.2 线 :499-517 / 0.3 线 :501-519 同构）均 `throw new Error(…)`，**非 TypeError**；消息格式 `client api: <endpoint> expected <N> argument(s), got <M>`。故 arity 判定只取 message 匹配 `/expected \d+ argument/i`（`error instanceof Error` 前置），不采纳 `instanceof TypeError` 分支——两线网关均不抛 TypeError，加该分支只会引入误回退面（链路上任何其他 TypeError 都会触发无意义重试）。
+- **回退仅限 arity 错**：非 arity 失败（网络/transport 折叠的 `gateway/internal` 等）原样上抛给既有外层 catch，warn-only 语义不变，不新增抛出路径。
+- **形态选择**：维持任务书默认的双形态 try/catch fallback，**不采用宿主版本探测**——arity 错误本身就是精确的代次信号（prepareInvocation 在本地同步抛、零网络成本、零额外 remote 面）；版本探测需要一次额外的 remote 元数据调用且两线 client 侧无稳定的 host-version 端点，扩大失效面无收益。
+- **顺序**（先 0.3 形态）代价：0.2 宿主上每次事件多一次本地同步 throw，无 wire 流量，可忽略。
+
+### 改动文件清单
+
+- `client/index.js`：`watchDisableHandover` 上新增 `listBundlesCompat(pluginManager)`（先 `listBundles({})`，仅 arity Error 回退 `listBundles()`，其余原样上抛），:306 通道调用点改接该 helper；JSDoc 锚定两线源码（0.3 :526 单参 / 0.2 :500 零参 + prepareInvocation 抛型）。
+- `tests/client.test.js`：`fakeCtx` 增可选 `listBundles` 注入（缺省保持原 `fakeCtx.bundles` 闭包行为，既有用例不动）；新增 `dualFormFixture` / `tickHandover`（console.warn 捕获）与两条双形态用例：
+  - `disable handover: 0.3 gateway (single-argument listBundles) — listBundles({}) completes the handover, no fallback, no warn`（fake A：收到 ≠1 实参即 throw 真实格式 arity 错；断言调用轨迹恰 `[1]`、交还 unset 落单、零 warn）。
+  - `disable handover: 0.2 gateway (zero-argument listBundles) — arity fallback retries listBundles() and the handover still completes`（fake B：收到任何实参即 throw；断言轨迹 `[1, 0]`、交还照常完成、零 warn）。
+
+### 测试计数前后对比与敏感性证据
+
+- 前：97/97（D1 后基线，本任务开工实测复现）。
+- 后：**99/99**（`# tests 99 / # pass 99 / # fail 0`，node v22.23.2 + 内嵌 pnpm 自切 v10.11.0，pretest tsc 通过）。净增 2，无删例；既有 disable handover 用例组保持绿。
+- 变异验证：临时把通道调用点还原为无参 `listBundles()`（去掉 fallback），两新用例均红（`not ok 6` / `not ok 7`，8 pass / 2 fail）；还原后 10/10 绿——两条用例真实钉住修复，非恒真。
+
+### 遗留与移交
+
+- 技术债：无新增。
+- 沙箱双 profile 冒烟（0.3.x 与 0.2.2-rc.5 禁用/启用、控制台无 arity warn）按任务书属 D9 批量执行，此处记待验。

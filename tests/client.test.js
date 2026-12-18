@@ -144,7 +144,7 @@ function formFor(ns) {
   }
 }
 
-function fakeCtx({ forms = {} } = {}) {
+function fakeCtx({ forms = {}, listBundles } = {}) {
   const registrations = []
   const listeners = []
   const ctx = {
@@ -155,7 +155,7 @@ function fakeCtx({ forms = {} } = {}) {
         listeners.push({ event, listener })
         return () => {}
       },
-      pluginManager: { listBundles: async () => fakeCtx.bundles ?? [] },
+      pluginManager: { listBundles: listBundles ?? (async () => fakeCtx.bundles ?? []) },
     },
     slots: {
       inject: (name, register) => register(),
@@ -266,6 +266,90 @@ test('disable handover: plugin-manager/changed with our bundle disabled unsets r
   assert.equal(mutateCalls.length, 1)
   assert.deepEqual(mutateCalls[0].ops, [{ op: 'unset', path: ['providers', 'sz', 'requestImagePixelBudget'] }])
   assert.equal(mutateCalls[0].expectedRevision, 4)
+})
+
+/** Fixture for the dual-form gateway tests: an llm form whose sz row equals
+ * the committed budget (plugin-owned, must revert) and whose zai row diverged
+ * (manual, must survive), plus the own form's committed 1_048_576. */
+function dualFormFixture() {
+  const mutateCalls = []
+  const llmForm = {
+    getSnapshot: () => ({
+      status: 'ready', revision: 4, writable: true,
+      value: { providers: { sz: { requestImagePixelBudget: 1_048_576 }, zai: { requestImagePixelBudget: 262_144 } } },
+      user: { providers: { sz: { requestImagePixelBudget: 1_048_576 }, zai: { requestImagePixelBudget: 262_144 } } },
+      base: { providers: { sz: { requestImagePixelBudget: 4_194_304 }, zai: { requestImagePixelBudget: 4_194_304 } } },
+    }),
+    subscribe: () => () => {},
+    mutate: async (ops, expectedRevision) => { mutateCalls.push({ ops: structuredClone(ops), expectedRevision }); return true },
+  }
+  const ownForm = formFor('mm-resilience')
+  const ownBase = ownForm.getSnapshot()
+  ownForm.getSnapshot = () => ({ ...ownBase, value: { ...ownBase.value, maxImagePixels: 1_048_576 } })
+  return { mutateCalls, llmForm, ownForm }
+}
+
+/** One handover tick with console.warn captured: the channel's own catch is
+ * warn-only, so an empty capture proves the fallback itself absorbed the
+ * arity error and no other throw reached the outer path. */
+async function tickHandover(listener) {
+  const warns = []
+  const original = console.warn
+  console.warn = (...args) => { warns.push(args) }
+  try {
+    listener()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  } finally {
+    console.warn = original
+  }
+  return warns
+}
+
+test('disable handover: 0.3 gateway (single-argument listBundles) — listBundles({}) completes the handover, no fallback, no warn', async () => {
+  const { moduleExports } = await loadClient()
+  const { mutateCalls, llmForm, ownForm } = dualFormFixture()
+  const argCounts = []
+  const listBundles = async (...args) => {
+    argCounts.push(args.length)
+    // 0.3 gateway shape: exactly one argument (options); anything else gets
+    // the real prepareInvocation message (dsh-v0.3.0-rc.1
+    // packages/api/gateway/src/client/index.ts, a plain Error — not a
+    // TypeError — thrown before any wire traffic).
+    if (args.length !== 1) throw new Error(`client api: pluginManager/listBundles expected 1 argument(s), got ${args.length}`)
+    return [{ name: 'dsh-mm-resilience', enabled: false }]
+  }
+  const { ctx, listeners } = fakeCtx({ forms: { 'llm-pi-ai': llmForm, 'mm-resilience': ownForm }, listBundles })
+  moduleExports.apply(ctx)
+  const watch = listeners.find((entry) => entry.event === 'plugin-manager/changed')
+  assert.ok(watch, 'disable-handover watch registered')
+  const warns = await tickHandover(watch.listener)
+  assert.deepEqual(argCounts, [1], 'exactly one call, in the 0.3 form; the fallback never fired')
+  assert.equal(mutateCalls.length, 1, 'handover completed: guarded unset issued')
+  assert.deepEqual(mutateCalls[0].ops, [{ op: 'unset', path: ['providers', 'sz', 'requestImagePixelBudget'] }])
+  assert.deepEqual(warns, [], 'warn-only outer catch never reached')
+})
+
+test('disable handover: 0.2 gateway (zero-argument listBundles) — arity fallback retries listBundles() and the handover still completes', async () => {
+  const { moduleExports } = await loadClient()
+  const { mutateCalls, llmForm, ownForm } = dualFormFixture()
+  const argCounts = []
+  const listBundles = async (...args) => {
+    argCounts.push(args.length)
+    // 0.2 gateway shape: zero arguments, same prepareInvocation message
+    // (dsh-v0.2.2-rc.5 packages/api/gateway/src/client/index.ts).
+    if (args.length !== 0) throw new Error(`client api: pluginManager/listBundles expected 0 argument(s), got ${args.length}`)
+    return [{ name: 'dsh-mm-resilience', enabled: false }]
+  }
+  const { ctx, listeners } = fakeCtx({ forms: { 'llm-pi-ai': llmForm, 'mm-resilience': ownForm }, listBundles })
+  moduleExports.apply(ctx)
+  const watch = listeners.find((entry) => entry.event === 'plugin-manager/changed')
+  assert.ok(watch, 'disable-handover watch registered')
+  const warns = await tickHandover(watch.listener)
+  assert.deepEqual(argCounts, [1, 0], 'first (0.3) form rejected by the arity Error, second (0.2) form accepted')
+  assert.equal(mutateCalls.length, 1, 'handover completed through the fallback read')
+  assert.deepEqual(mutateCalls[0].ops, [{ op: 'unset', path: ['providers', 'sz', 'requestImagePixelBudget'] }])
+  assert.equal(mutateCalls[0].expectedRevision, 4)
+  assert.deepEqual(warns, [], 'fallback absorbed the arity error; warn-only outer catch never reached')
 })
 
 test('fan-out: set ops to every provider route, revision-fenced with one conflict retry', async () => {

@@ -290,6 +290,32 @@ window.__ModuleLoader__.load({
     const inject = ['slots', 'locale', 'remote', 'configForms']
 
     /**
+     * listBundles across gateway generations. The 0.3 line declares one
+     * parameter (`@Remote listBundles(options?: ListBundlesOptions)` —
+     * dsh-v0.3.0-rc.1 packages/boot/plugin-manager/src/index.ts:526; its own
+     * client calls `listBundles({})`), while the 0.2 line declares none
+     * (`@Remote listBundles(): Promise<BundleInfo[]>` — dsh-v0.2.2-rc.5
+     * packages/boot/plugin-manager/src/index.ts:500, empty `parameters` in its
+     * api-catalog). Both gateways validate arity synchronously in
+     * prepareInvocation (packages/api/gateway/src/client/index.ts) by throwing
+     * a plain Error `client api: pluginManager/listBundles expected N
+     * argument(s), got M` (NOT a TypeError) before any wire traffic, so that
+     * message is the exact generation signal: try the 0.3 form first, fall
+     * back to the 0.2 form only on it, and let every other failure reach the
+     * caller's existing warn-only catch unchanged.
+     */
+    async function listBundlesCompat(pluginManager) {
+      try {
+        return await pluginManager.listBundles({})
+      } catch (error) {
+        if (error instanceof Error && /expected \d+ argument/i.test(error.message)) {
+          return await pluginManager.listBundles()
+        }
+        throw error
+      }
+    }
+
+    /**
      * Desktop-effective disable handover: on a no-HMR host the bundle switch
      * does NOT unload fibers, so the host-side dispose hook never fires
      * there — but the Web client stays alive until restart, and the Host
@@ -303,7 +329,7 @@ window.__ModuleLoader__.load({
       return ctx.remote.$on('plugin-manager/changed', () => {
         void (async () => {
           try {
-            const bundles = await ctx.remote.pluginManager.listBundles()
+            const bundles = await listBundlesCompat(ctx.remote.pluginManager)
             const own = Array.isArray(bundles) ? bundles.find((bundle) => bundle?.name === BUNDLE_KEY) : undefined
             if (own !== undefined && own.enabled === true) return
             const ownForm = ctx.configForms.get(NS)
