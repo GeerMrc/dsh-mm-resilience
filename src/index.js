@@ -26,6 +26,9 @@ import { reconcileTakeover, revertHandover } from './handover.js'
 
 export { Config }
 
+/** Plugin identity on the Cordis function-form plugin contract (§1 named set: name/inject/Config/apply). */
+export const name = 'dsh-mm-resilience'
+
 /** Services used at runtime; registrations are scoped effects of `apply`.
  * `agents` backs the 0.3-line load-time full pass over existing Agents (the
  * service exists on the 0.2 line too: dsh-v0.2.2-rc.5

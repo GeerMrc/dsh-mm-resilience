@@ -138,7 +138,9 @@ window.__ModuleLoader__.load({
         let accepted
         try {
           accepted = await form.mutate(ops, snapshot.revision)
-        } catch {
+        } catch (error) {
+          // A rejected mutate (`error`) collapses to the generic 'failed'
+          // outcome; only ok/reason reach the caller.
           return { ok: false, reason: 'failed' }
         }
         return accepted ? { ok: true, count: routes.length } : { ok: false, reason: 'conflict' }

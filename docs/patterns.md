@@ -32,7 +32,7 @@
 **禁忌**：
 - ❌ 不要把描述文本写进用户消息的 content（气泡污染，用户实测否决）
 - ❌ 不要用 `source.kind = 'runtime-context'`（循环会替换丢弃）
-- ❌ kind 字符串是可见的 producer 标签——**命名空间化**（如 `mm-image-archive` 而非 `archive`）
+- ❌ kind 字符串是可见的 producer 标签——**命名空间化**（如 `mm-resilience-image-archive` 而非 `archive`）
 - 反例：隐身模式（描述不落任何表面）被否决——违反"模型可见⟺日志记录"铁律
 
 **验证**：本插件 `src/blocks.js archiveContextMessage` + `tests/blocks.test.js` + `tests/integration.test.js A`

@@ -64,7 +64,8 @@ async function imageCapable(llm, provider, model, signal) {
   try {
     const info = await llm.resolveModelInfo(provider, model, signal)
     return Array.isArray(info?.inputModalities) && info.inputModalities.includes('image')
-  } catch {
+  } catch (error) {
+    // A failing capability lookup (`error`) is an honest "not capable", never a throw.
     return false
   }
 }
@@ -212,8 +213,9 @@ export function createViewImageTool({ llm, describer }) {
         description = entry.text
         describeRoute = { provider: entry.provider, model: entry.model }
       }
-    } catch {
-      // describe is best-effort; the pixels still attach below
+    } catch (error) {
+      // `error` is swallowed on purpose: describe is best-effort here — the
+      // pixels still attach below, so the view works without a description.
     }
 
     return {

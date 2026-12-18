@@ -122,7 +122,7 @@
 | `relay` | 中继 | 转发内容 |
 | `recall` | 召回 | 跨会话召回（显示引用图标） |
 
-用户实测否决"标签进用户气泡"（视觉替换了提问文字），确立原则：后端执行可变、前端交互与原生一致、插件信息仅错误呈现。事实链：DSH 铁律"模型可见⟺日志⟺渲染"意味着描述必须渲染于某处；官方对 `source.kind≠'user'` 的 user/message 有原生"上下文注入行"（折叠 DisclosureRow）呈现，且显式支持 merge-extensible 自定义 kind（producer label=kind 字符串）与 form:'notice' 结构化正文。故描述迁移至 source={kind:'mm-image-archive',form:'notice'} 的独立持久消息：用户气泡逐像素原生，描述以折叠行呈现且模型每轮可见（复用不变）；描述失败不产生行。备选"隐身模式"（零行，首问靠模型自主回看）被否——保留了预描述与首问零延迟。
+用户实测否决"标签进用户气泡"（视觉替换了提问文字），确立原则：后端执行可变、前端交互与原生一致、插件信息仅错误呈现。事实链：DSH 铁律"模型可见⟺日志⟺渲染"意味着描述必须渲染于某处；官方对 `source.kind≠'user'` 的 user/message 有原生"上下文注入行"（折叠 DisclosureRow）呈现，且显式支持 merge-extensible 自定义 kind（producer label=kind 字符串）与 form:'notice' 结构化正文。故描述迁移至 source={kind:'mm-resilience-image-archive',form:'notice'} 的独立持久消息：用户气泡逐像素原生，描述以折叠行呈现且模型每轮可见（复用不变）；描述失败不产生行。备选"隐身模式"（零行，首问靠模型自主回看）被否——保留了预描述与首问零延迟。
 
 ## 附录 4：插件页文档分离模式（2026-11-18，用户定夺）
 

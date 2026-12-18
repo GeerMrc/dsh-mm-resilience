@@ -73,7 +73,7 @@ export function collectLiveImageRefs(messages) {
 
 /**
  * Build the archive context message carrying the successful descriptions:
- * a durable user/message whose source kind (`mm-image-archive`, form
+ * a durable user/message whose source kind (`mm-resilience-image-archive`, form
  * `notice`) classifies it as a context-injection row — the official
  * collapsed presentation — so the descriptions stay model-visible every
  * request without touching the user's bubble. Returns null when nothing was
@@ -96,6 +96,6 @@ export function archiveContextMessage(descriptions, refs) {
     id: globalThis.crypto.randomUUID(),
     role: 'user',
     content: Object.freeze([Object.freeze({ type: 'text', text: lines.join('\n') })]),
-    source: Object.freeze({ kind: 'mm-image-archive', form: 'notice' }),
+    source: Object.freeze({ kind: 'mm-resilience-image-archive', form: 'notice' }),
   })
 }

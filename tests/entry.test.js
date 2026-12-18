@@ -10,7 +10,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { apply, Config } from '../src/index.js'
+import { apply, Config, name } from '../src/index.js'
 
 const ref = (attachmentId) => ({ attachmentId, mediaType: 'image/png', width: 10, height: 10, bytes: 5 })
 
@@ -146,7 +146,7 @@ test('pre-step: user message stays native (offloaded mark only) + one context me
   // Context message: official injection classification.
   const archive = decision.messages[1]
   assert.equal(archive.role, 'user')
-  assert.equal(archive.source.kind, 'mm-image-archive')
+  assert.equal(archive.source.kind, 'mm-resilience-image-archive')
   assert.equal(archive.source.form, 'notice')
   assert.match(archive.content[0].text, /机器解析（sz\/vl/)
 })
@@ -196,7 +196,7 @@ test('pre-step: runtime-context messages are left for the loop to re-project', a
   const decision = await runPreStep(ctx, {}, { messages: [runtimeContextMessage, imageMessage('a')] })
   assert.equal(decision.messages[0], runtimeContextMessage)
   assert.equal(decision.messages[1].content[1].offloaded, true)
-  assert.equal(decision.messages[2].source.kind, 'mm-image-archive', 'archive row still follows described images')
+  assert.equal(decision.messages[2].source.kind, 'mm-resilience-image-archive', 'archive row still follows described images')
 })
 
 test('liveness: editing maxDescribedPerMessage on the live config object takes effect on the next event', async () => {
@@ -215,7 +215,7 @@ test('liveness: editing maxDescribedPerMessage on the live config object takes e
 
   const full = await invoke()
   const fullRow = full.messages[1]
-  assert.equal(fullRow.source.kind, 'mm-image-archive', 'archive row present')
+  assert.equal(fullRow.source.kind, 'mm-resilience-image-archive', 'archive row present')
   assert.match(fullRow.content[0].text, /a/, 'cap 20: first image described')
   assert.match(fullRow.content[0].text, /b/, 'cap 20: second image described too')
 
@@ -223,7 +223,7 @@ test('liveness: editing maxDescribedPerMessage on the live config object takes e
   config.maxDescribedPerMessage = 1
   const capped = await invoke()
   const archiveRow = capped.messages[1]
-  assert.equal(archiveRow.source.kind, 'mm-image-archive')
+  assert.equal(archiveRow.source.kind, 'mm-resilience-image-archive')
   assert.match(archiveRow.content[0].text, /机器解析/, 'live cap 1: only the first image described')
   assert.equal(archiveRow.content[0].text.includes(') b '), false, 'second image absent from the row')
 })
@@ -279,7 +279,8 @@ test('handover: apply reconciles takeover; dispose reverts to official default',
   assert.equal(calls.length, 0)
 })
 
-test('exports: plugin surface (apply + schemastery Config with official defaults)', async () => {
+test('exports: plugin surface (name + apply + schemastery Config with official defaults)', async () => {
+  assert.equal(name, 'dsh-mm-resilience')
   assert.equal(typeof apply, 'function')
   assert.equal(Config({}).maxImagePixels.get(), 4_194_304)
 })

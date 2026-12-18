@@ -45,7 +45,9 @@ export function createDescriber({ llm, configRef, timeoutMs = DESCRIBE_TIMEOUT_M
       const info = await llm.resolveModelInfo(provider, model, signal)
       if (info?.inputModalities === undefined || !Array.isArray(info.inputModalities)) return false
       return info.inputModalities.includes('image')
-    } catch {
+    } catch (error) {
+      // A failing capability lookup (`error`) is an honest "not capable"; the
+      // describer's contract is never-throw.
       return false
     }
   }

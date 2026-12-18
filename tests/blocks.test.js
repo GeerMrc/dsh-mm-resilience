@@ -59,7 +59,7 @@ test('archiveContextMessage: one frozen context message; only described images; 
   ])
   const message = archiveContextMessage(descriptions, [ref('a', { name: 'shot.png' }), ref('b')])
   assert.equal(message.role, 'user')
-  assert.equal(message.source.kind, 'mm-image-archive')
+  assert.equal(message.source.kind, 'mm-resilience-image-archive')
   assert.equal(message.source.form, 'notice')
   assert.equal(typeof message.id, 'string')
   assert.equal(message.content.length, 1)

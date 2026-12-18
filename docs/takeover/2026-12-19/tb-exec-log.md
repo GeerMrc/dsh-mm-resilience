@@ -139,3 +139,44 @@ ASSERTION PASSED: both values match
 - 技术债：无新增（stub 为有源锚的测试基础设施，非遗债）；F2 判据修正已记录于上，供 R2 追认裁定 3 终态时参照。
 - 沙箱双 profile 冒烟按任务书属 D9 批量执行。
 - 0.3.x profile 实装准入（peer/engines 放宽后的真实安装面）由后续任务验证。
+
+## D4
+
+- 状态：已完成（待独立审核 R2）
+- 提交：`fix(plugin): namespaced kind, name export, named error bindings`
+
+### 改动文件清单
+
+- `src/blocks.js`：source kind 字面量 `mm-image-archive` → `mm-resilience-image-archive`（:99）+ :76 JSDoc 同步（裁定 1 / CG-12）。
+- `src/index.js`：补 `export const name = 'dsh-mm-resilience'`（一行 JSDoc；plugin-contract §1 function 形态 named 集自此齐备：name/inject/Config/apply，裁定 11 / CG-13）。
+- 空 catch 补名 4 处（裁定 9 / CG-10+F1，绑定名与仓内 handover.js/client 既有 `(error)` 风格一致，每处注释显式提及 `error` 并给出吞错理由，无新增日志路径）：
+  - `src/tool.js` imageCapable（原 :67）：失败 capability lookup 即诚实 not-capable 注释（never-throw 语义保持）。
+  - `src/tool.js` execute 内 describe 尽力通道（原 :215，任务书所指 :105 位置）：保留 best-effort 注释语义并显式言明吞掉 `error`——describe 为尽力通道、像素仍随结果附带。
+  - `src/describe.js` routeImageCapable（原 :48）：失败 lookup → not-capable，锚定模块 never-throw 契约。
+  - `client/index.js` fanOutPixelBudget mutate（原 :141）：`error` 折叠为泛化 'failed' 结局，仅 ok/reason 上达。
+- tests 同步（裁定引用面，无 catch 形态锁定断言）：blocks.test.js:62、entry.test.js:149/:199/:218/:226、integration.test.js:164/:179/:197 共 8 处 kind 断言换新字面量；entry.test.js 既有 exports 用例增补 `assert.equal(name, 'dsh-mm-resilience')`（标题同步加 name），**非新增用例**，计数不变。
+- docs 在版文档同步（描述现行机制者更新，保持准确）：patterns.md:35（命名空间化示例）、design-decisions.md:125（机制叙事 kind 字面量）、fault-report-session-0e2f3132.md 与 technical-report-root-cause.md 头部「呈现方式注」的 `source <kind>/notice` 字符串。
+- CHANGELOG 未动（迁移说明属 D10 条目，任务书明示）。
+
+### docs 残留裁定（验收① grep 面说明）
+
+`grep -rln "mm-image-archive" docs/` 余 5 个文件，均为**未入库的点时审计/分析记录**，其中旧 kind 以「裁定前发现物 / 改名前值」身份出现，属记录内容本身，不改写：task-brief-D4.md（本任务书自述改动，无法自净）、takeover-report.md / risk-register.md / compliance-gaps.md（CG-12/R8 裁定记录的 before 值）、docs/upgrade/2026-12-19-breakage.md（接管期 0.2→0.3 破坏面分析，钉定分析时点，未入库）。产品与在版文档面（src/ client/ tests/ README.md plugin-page 双卡 + 上节四份在版 docs）旧裸值零残留。
+
+### 验证证据（四链，2026-12-19，node v22.23.2）
+
+① kind grep：`grep -rn "mm-image-archive" src/ client/ tests/ README.md docs/patterns.md docs/design-decisions.md docs/fault-report-session-0e2f3132.md docs/technical-report-root-cause.md docs/plugin-page.zh.md docs/plugin-page.en.md` → **零命中**；新 kind 命中分布：src/blocks.js×2、tests/blocks.test.js×1、tests/entry.test.js×4、tests/integration.test.js×3。
+② 空 catch：`grep -rn "} catch {" src/ client/` → **零命中**（4 处全部补名）。
+③ name export 动态 import guard（仓根跑，node_modules 在位，依赖解析成功）：
+
+```
+$ node --input-type=module -e "import('./src/index.js').catch(e=>{console.log('import-guard',e.code||e.message)}).then(m=>{ if(m) console.log('name export:', m.name) })"
+name export: dsh-mm-resilience
+```
+
+（改动前同命令输出 `name export: undefined`，前后对照成立。）任务书二选一采用动态 import 形态；另以 entry.test.js 既有 exports 用例补 `name` 断言作持久锁（不加用例、计数不变）。
+④ `pnpm test`（nvm node v22.23.2 + 内嵌 pnpm 自切 v10.11.0；pretest tsc 先行通过）：**99/99**（`# tests 99 / # pass 99 / # fail 0`，duration 210.4ms），与 D3 后基线持平、无删例。
+
+### 遗留与移交
+
+- 技术债：无新增。R8 两族 kind 并存（历史会话行 `mm-image-archive` vs 新行 `mm-resilience-image-archive`）为裁定 1 已知后果：渲染面均折叠行、未知 kind fall through，无功能破损；CHANGELOG 迁移说明按裁定归 D10 条目。
+- 沙箱双 profile 冒烟与 R8 历史会话回放渲染验证归 D9。

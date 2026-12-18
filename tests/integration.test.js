@@ -161,7 +161,7 @@ test('A. paste → very first request carries zero image bytes; native bubble + 
   // Archive row: separate durable context message (official injection class).
   const archive = session.log[1]
   assert.equal(archive.type, 'user/message')
-  assert.equal(archive.data.source.kind, 'mm-image-archive')
+  assert.equal(archive.data.source.kind, 'mm-resilience-image-archive')
   assert.match(archive.data.content[0].text, /机器解析（sz\/vl，可能不准确/)
   // The model reads the description from the row on every request.
   assert.match(request[1].content[0].text, /机器解析/, 'description rides via the context row')
@@ -176,7 +176,7 @@ test('B. per-message cap: first image described, second archives without descrip
       content: [{ type: 'image', attachment: ref('sha256:x1') }, { type: 'image', attachment: ref('sha256:x2') }],
     }],
   })
-  const row = session.log.find((e) => e.data?.source?.kind === 'mm-image-archive')
+  const row = session.log.find((e) => e.data?.source?.kind === 'mm-resilience-image-archive')
   assert.match(row.data.content[0].text, /sha256:x1[\s\S]*机器解析（sz\/vl/, 'first image described in the row')
   assert.equal(row.data.content[0].text.includes('sha256:x2'), false, 'second image absent (over cap, no line)')
   assert.equal(session.liveImageBlocks().length, 0)
@@ -194,7 +194,7 @@ test('C. text-only route: archives without description, still zero bytes, no str
   })
   assert.equal(llm.streams.length, 0)
   assert.equal(session.liveImageBlocks().length, 0)
-  assert.equal(session.log.filter((e) => e.data?.source?.kind === 'mm-image-archive').length, 0, 'no archive row at all')
+  assert.equal(session.log.filter((e) => e.data?.source?.kind === 'mm-resilience-image-archive').length, 0, 'no archive row at all')
 })
 
 test('D. mm_view_image result egress: next pre-step replaces, idempotent, request clean after', async () => {
