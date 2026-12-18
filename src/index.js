@@ -21,13 +21,16 @@ import { Config, materializeConfig } from './config.js'
 import { archiveContextMessage, collectLiveImageRefs, rewriteMessage } from './blocks.js'
 import { createDescriber } from './describe.js'
 import { createEgressState, egressLiveToolImages } from './egress.js'
-import { createViewImageTool } from './tool.js'
+import { registerViewImageTool } from './tool.js'
 import { reconcileTakeover, revertHandover } from './handover.js'
 
 export { Config }
 
-/** Services used at runtime; registrations are scoped effects of `apply`. */
-export const inject = ['llm', 'tools']
+/** Services used at runtime; registrations are scoped effects of `apply`.
+ * `agents` backs the 0.3-line load-time full pass over existing Agents (the
+ * service exists on the 0.2 line too: dsh-v0.2.2-rc.5
+ * packages/core/agent/src/index.ts:260). */
+export const inject = ['llm', 'tools', 'agents']
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx
@@ -49,8 +52,11 @@ export function apply(ctx, rawConfig) {
     return state
   }
 
-  const { whenHandler, ...toolDefinition } = createViewImageTool({ llm: ctx.llm, describer })
-  ctx.tools.register(toolDefinition, { when: whenHandler })
+  // Dual-line when-gated registration: 0.3 mounts a per-Agent registry via
+  // ctx.tools.include() (four hook points, see tool.js); 0.2 falls back to
+  // the dual-parameter register. The execute-time route gate stays as the
+  // second barrier either way.
+  registerViewImageTool(ctx, { llm: ctx.llm, describer })
 
   // Symmetric takeover/handover of the official per-route pixel budget: on
   // start (and re-enable), fill budget rows absent from the profile with the

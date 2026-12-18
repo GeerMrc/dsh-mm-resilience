@@ -77,13 +77,59 @@ async function runPreStep(ctx, payloadOverrides = {}, decisionOverrides = {}) {
   return listener(payload, next)
 }
 
-test('apply registers the pre-step listener and the route-gated tool unconditionally', () => {
+test('apply (0.2 wiring): pre-step listener + dual-parameter when-gated register', () => {
   const ctx = fakeContext()
   apply(ctx, {})
   assert.ok(ctx.listeners.has('agent/pre-step'))
   assert.equal(ctx.registeredTools.length, 1)
   assert.equal(ctx.registeredTools[0].definition.name, 'mm_view_image')
   assert.equal(typeof ctx.registeredTools[0].options.when, 'function')
+})
+
+test('apply (0.3 wiring): the tool rides ctx.tools.include, never dual-register', async () => {
+  const agent = {
+    id: 'sess-1',
+    route: { provider: 'sz', model: 'vl' },
+    model: { current() { return agent.route === null ? undefined : { ...agent.route } } },
+  }
+  const listeners = new Map()
+  const registeredTools = []
+  const includedRegistries = []
+  const effects = []
+  const ctx = {
+    llm: fakeLlm(),
+    listeners,
+    registeredTools,
+    includedRegistries,
+    effects,
+    get: () => undefined,
+    on(event, listener) {
+      listeners.set(event, listener)
+      return () => listeners.delete(event)
+    },
+    tools: {
+      include(registry) {
+        includedRegistries.push(registry)
+        return () => {}
+      },
+      register(definition, options) {
+        registeredTools.push({ definition, options })
+        return () => {}
+      },
+    },
+    agents: { list: () => [agent], get: (id) => (id === agent.id ? agent : undefined) },
+    effect(fn, label) {
+      const dispose = fn()
+      effects.push({ label, dispose: typeof dispose === 'function' ? dispose : () => {} })
+      return () => {}
+    },
+  }
+  apply(ctx, {})
+  assert.ok(ctx.listeners.has('agent/pre-step'))
+  assert.equal(registeredTools.length, 0, 'no dual-parameter register on the 0.3 line')
+  assert.equal(includedRegistries.length, 1)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.ok(includedRegistries[0].get('mm_view_image', agent), 'capable Agent sees the tool in the included registry')
 })
 
 test('pre-step: user message stays native (offloaded mark only) + one context message carries descriptions', async () => {
