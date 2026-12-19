@@ -17,19 +17,27 @@ import assert from 'node:assert/strict'
 import { createDescriber } from '../src/describe.js'
 
 
+/** @param {string} attachmentId */
 const ref = (attachmentId) => ({ attachmentId, mediaType: 'image/png', width: 10, height: 10, bytes: 5 })
 const baseConfig = {
   maxDescribedPerMessage: 8,
   describeConcurrency: 2,
 }
 
+/**
+ * @param {{ capable?: boolean, textFor?: (options: any) => string, streams?: { kind: string, text?: string, error?: string }[], onStream?: (options: any) => void }} [options]
+ */
 function fakeLlm({ capable = true, textFor = () => 'ok', streams = undefined, onStream } = {}) {
+  /** @type {any[]} */
   const calls = []
   const llm = {
     calls,
     async resolveModelInfo() {
       return { inputModalities: capable ? ['text', 'image'] : ['text'] }
     },
+    /**
+     * @param {{ signal?: AbortSignal, provider?: string, model?: string, maxTokens?: number, messages?: any[] }} options
+     */
     async *stream(options) {
       calls.push(options)
       onStream?.(options)
@@ -37,7 +45,7 @@ function fakeLlm({ capable = true, textFor = () => 'ok', streams = undefined, on
       if (behavior.kind === 'hang') {
         // Real streams abort with the call signal; model that (no silent hang).
         await new Promise((_, reject) => {
-          options.signal.addEventListener('abort', () => {
+          options.signal?.addEventListener('abort', () => {
             reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
           }, { once: true })
         })
@@ -58,9 +66,9 @@ test('describes images and returns provider/model provenance', async () => {
   const llm = fakeLlm({ textFor: () => '图里有按钮' })
   const describer = createDescriber({ llm, configRef: () => baseConfig })
   const map = await describer.describeImages([ref('a'), ref('b')], route)
-  assert.equal(map.get('a').text, '图里有按钮')
-  assert.equal(map.get('a').provider, 'sz')
-  assert.equal(map.get('a').model, 'vl')
+  assert.equal(map.get('a')?.text, '图里有按钮')
+  assert.equal(map.get('a')?.provider, 'sz')
+  assert.equal(map.get('a')?.model, 'vl')
   assert.equal(map.size, 2)
   // one-shot request shape: single user message, image + prompt, bounded maxTokens
   const options = llm.calls[0]
@@ -92,7 +100,7 @@ test('LRU cache: same attachmentId described once across batches', async () => {
   const describer = createDescriber({ llm, configRef: () => baseConfig })
   await describer.describeImages([ref('a')], route)
   const second = await describer.describeImages([ref('a')], route)
-  assert.equal(second.get('a').text, 'ok')
+  assert.equal(second.get('a')?.text, 'ok')
   assert.equal(llm.calls.length, 1)
 })
 

@@ -18,7 +18,11 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-/** Depth-first element visitor over captured createElement trees. */
+/**
+ * Depth-first element visitor over captured createElement trees.
+ * @param {any} node - captured fake-react element (open fixture JSON).
+ * @param {(node: any) => void} visit
+ */
 function walk(node, visit) {
   if (node === null || node === undefined || typeof node !== 'object') return
   visit(node)
@@ -30,6 +34,10 @@ function walk(node, visit) {
   }
 }
 
+/**
+ * Fake react over open fixture trees (`any` elements).
+ * @returns {{ createElement: (type: any, props: any, ...children: any[]) => any, useEffect: () => void, useState: (initial: any) => [any, (value: any) => void], useSyncExternalStore: (subscribe: any, getSnapshot: () => any) => any }}
+ */
 function fakeReact() {
   return {
     // Function components are invoked eagerly (with children folded into
@@ -47,22 +55,35 @@ function fakeReact() {
   }
 }
 
-/** Faithful-enough fake of the ui-primitives surface the card consumes. */
+/** Faithful-enough fake of the ui-primitives surface the card consumes (fixture JSON stays `any`). */
+/**
+ * @returns {{ calls: { fields: any[], forms: any[], tooltips: any[] }, SettingsForm: (props: any) => any, SettingsValueField: (props: any) => any, SettingsFormModel: any, settingsNumberField: (field: string) => any, Tooltip: (props: any) => any, IconInfoOutlineRegular: (props: any) => any }}
+ */
 function fakePrimitives() {
+  /** @type {{ fields: any[], forms: any[], tooltips: any[] }} */
   const calls = { fields: [], forms: [], tooltips: [] }
+  /** @param {any} props */
   const SettingsForm = (props) => {
     calls.forms.push(props)
     return { type: 'SettingsForm', props, children: props.children }
   }
+  /** @param {any} props */
   const SettingsValueField = (props) => {
     calls.fields.push(props)
     return { type: 'SettingsValueField', props }
   }
   class SettingsFormModel {
+    /**
+     * @param {any} scope
+     * @param {any} specs
+     */
     constructor(scope, specs) {
       this.scope = scope
       this.specs = specs
     }
+    /**
+     * @param {() => any} project
+     */
     bind(project) {
       return { getSnapshot: project, subscribe: () => () => {} }
     }
@@ -70,6 +91,9 @@ function fakePrimitives() {
       const snapshot = this.scope.getSnapshot()
       return { available: snapshot.status === 'ready', writable: snapshot.writable !== false, dirty: false, invalid: false, saving: false, failed: false }
     }
+    /**
+     * @param {string} field
+     */
     field(field) {
       const snapshot = this.scope.getSnapshot()
       return { text: String(snapshot.value?.[field] ?? ''), overridden: false, invalid: false }
@@ -80,18 +104,35 @@ function fakePrimitives() {
     async save() {}
     dispose() {}
   }
-  const settingsNumberField = (field) => ({ field, format: (v) => String(v), parse: (t) => ({ kind: 'set', value: Number(t) }) })
+  /**
+   * @param {string} field
+   */
+  const settingsNumberField = (field) => ({
+    field,
+    /**
+     * @param {any} v
+     */
+    format: (v) => String(v),
+    /**
+     * @param {any} t
+     */
+    parse: (t) => ({ kind: 'set', value: Number(t) }),
+  })
+  /** @param {any} props */
   const Tooltip = (props) => {
     calls.tooltips.push(props)
     return { type: 'Tooltip', props, children: props.children }
   }
+  /** @param {any} props */
   const IconInfoOutlineRegular = (props) => ({ type: 'IconInfoOutlineRegular', props })
   return { calls, SettingsForm, SettingsValueField, SettingsFormModel, settingsNumberField, Tooltip, IconInfoOutlineRegular }
 }
 
+/** @type {Promise<{ registration: any, moduleExports: any, primitives: ReturnType<typeof fakePrimitives> }> | undefined} */
 let loadedClient
 function loadClient() {
   if (loadedClient !== undefined) return loadedClient
+  /** @type {{ id: string, factory: (require: (specifier: string) => any) => any } | undefined} */
   let captured
   globalThis.window = { __ModuleLoader__: { load: (registration) => { captured = registration } } }
   globalThis.document = {
@@ -100,6 +141,9 @@ function loadClient() {
   }
   const react = fakeReact()
   const primitives = fakePrimitives()
+  /**
+   * @param {string} specifier
+   */
   const require = (specifier) => {
     if (specifier === 'react') return react
     if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return primitives
@@ -107,22 +151,36 @@ function loadClient() {
   }
   loadedClient = (async () => {
     await import(pathToFileURL(path.join(root, 'client/index.js')).href)
+    assert.ok(captured, 'client registration captured')
     return { registration: captured, moduleExports: captured.factory(require), primitives }
   })()
   return loadedClient
 }
 
+/**
+ * @param {string} ns
+ */
 function formFor(ns) {
+  /** @type {Set<() => void>} */
   const listeners = new Set()
+  /** @type {any} */
   const value = ns === 'mm-resilience'
     ? { maxImagePixels: 4_194_304, maxDescribedPerMessage: 20, describeConcurrency: 4 }
     : { providers: { sz: {}, openai: {} } }
   let revision = 7
+  /** @type {any[]} */
   const mutateCalls = []
   return {
     mutateCalls,
     getSnapshot: () => ({ status: 'ready', value, revision, writable: true }),
+    /**
+     * @param {() => void} listener
+     */
     subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener) },
+    /**
+     * @param {any[]} ops
+     * @param {unknown} expectedRevision
+     */
     mutate: async (ops, expectedRevision) => {
       mutateCalls.push({ ops, expectedRevision })
       if (expectedRevision !== revision) return false
@@ -144,13 +202,22 @@ function formFor(ns) {
   }
 }
 
+/**
+ * @param {{ forms?: { [ns: string]: any }, listBundles?: (...args: any[]) => Promise<any[]> }} [options]
+ */
 function fakeCtx({ forms = {}, listBundles } = {}) {
+  /** @type {any[]} */
   const registrations = []
+  /** @type {any[]} */
   const listeners = []
   const ctx = {
-    locale: { bind: () => (key) => key, register: () => {} },
-    configForms: { get: (ns) => forms[ns] ?? formFor(ns) },
+    locale: { bind: () => (/** @param {string} key */ (key) => key), register: () => {} },
+    configForms: { get: /** @param {string} ns */ (ns) => forms[ns] ?? formFor(ns) },
     remote: {
+      /**
+       * @param {string} event
+       * @param {() => void} listener
+       */
       $on: (event, listener) => {
         listeners.push({ event, listener })
         return () => {}
@@ -158,9 +225,20 @@ function fakeCtx({ forms = {}, listBundles } = {}) {
       pluginManager: { listBundles: listBundles ?? (async () => fakeCtx.bundles ?? []) },
     },
     slots: {
+      /**
+       * @param {string} name
+       * @param {() => any} register
+       */
       inject: (name, register) => register(),
+      /**
+       * @param {any} options
+       * @param {(slotProps?: { view?: string }) => any} render
+       */
       register: (options, render) => { registrations.push({ options, render }) },
     },
+    /**
+     * @param {() => any} fn
+     */
     effect: (fn) => {
       const dispose = fn()
       return typeof dispose === 'function' ? dispose : () => {}
@@ -216,6 +294,7 @@ test('page view renders the official SettingsForm + SettingsValueField tree with
   }
   // each field wrapped in a .mmrr-cell (breaks the official .field + .field
   // sibling separator that produced the orphan half-width line)
+  /** @type {any[]} */
   const cells = []
   walk(tree, (node) => { if (typeof node.props?.className === 'string' && node.props.className.includes('mmrr-cell')) cells.push(node) })
   assert.equal(cells.length, 3)
@@ -236,6 +315,7 @@ test('summary view renders a plain one-liner span', async () => {
 test('disable handover: plugin-manager/changed with our bundle disabled unsets rows equal to the committed value', async () => {
   const { moduleExports } = await loadClient()
   // Simple recording fake: always accepts, records ops/revision.
+  /** @type {any[]} */
   const mutateCalls = []
   const llmForm = {
     getSnapshot: () => ({
@@ -245,6 +325,10 @@ test('disable handover: plugin-manager/changed with our bundle disabled unsets r
       base: { providers: { sz: { requestImagePixelBudget: 4_194_304 }, zai: { requestImagePixelBudget: 4_194_304 } } },
     }),
     subscribe: () => () => {},
+    /**
+     * @param {any[]} ops
+     * @param {unknown} expectedRevision
+     */
     mutate: async (ops, expectedRevision) => { mutateCalls.push({ ops: structuredClone(ops), expectedRevision }); return true },
   }
   const ownForm = formFor('mm-resilience')
@@ -272,6 +356,7 @@ test('disable handover: plugin-manager/changed with our bundle disabled unsets r
  * the committed budget (plugin-owned, must revert) and whose zai row diverged
  * (manual, must survive), plus the own form's committed 1_048_576. */
 function dualFormFixture() {
+  /** @type {any[]} */
   const mutateCalls = []
   const llmForm = {
     getSnapshot: () => ({
@@ -281,6 +366,10 @@ function dualFormFixture() {
       base: { providers: { sz: { requestImagePixelBudget: 4_194_304 }, zai: { requestImagePixelBudget: 4_194_304 } } },
     }),
     subscribe: () => () => {},
+    /**
+     * @param {any[]} ops
+     * @param {unknown} expectedRevision
+     */
     mutate: async (ops, expectedRevision) => { mutateCalls.push({ ops: structuredClone(ops), expectedRevision }); return true },
   }
   const ownForm = formFor('mm-resilience')
@@ -292,10 +381,14 @@ function dualFormFixture() {
 /** One handover tick with console.warn captured: the channel's own catch is
  * warn-only, so an empty capture proves the fallback itself absorbed the
  * arity error and no other throw reached the outer path. */
+/**
+ * @param {() => void} listener
+ */
 async function tickHandover(listener) {
+  /** @type {any[][]} */
   const warns = []
   const original = console.warn
-  console.warn = (...args) => { warns.push(args) }
+  console.warn = /** @param {any[]} args */ (...args) => { warns.push(args) }
   try {
     listener()
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -308,7 +401,9 @@ async function tickHandover(listener) {
 test('disable handover: 0.3 gateway (single-argument listBundles) — listBundles({}) completes the handover, no fallback, no warn', async () => {
   const { moduleExports } = await loadClient()
   const { mutateCalls, llmForm, ownForm } = dualFormFixture()
+  /** @type {number[]} */
   const argCounts = []
+  /** @param {...any} args */
   const listBundles = async (...args) => {
     argCounts.push(args.length)
     // 0.3 gateway shape: exactly one argument (options); anything else gets
@@ -332,7 +427,9 @@ test('disable handover: 0.3 gateway (single-argument listBundles) — listBundle
 test('disable handover: 0.2 gateway (zero-argument listBundles) — arity fallback retries listBundles() and the handover still completes', async () => {
   const { moduleExports } = await loadClient()
   const { mutateCalls, llmForm, ownForm } = dualFormFixture()
+  /** @type {number[]} */
   const argCounts = []
+  /** @param {...any} args */
   const listBundles = async (...args) => {
     argCounts.push(args.length)
     // 0.2 gateway shape: zero arguments, same prepareInvocation message
@@ -354,12 +451,17 @@ test('disable handover: 0.2 gateway (zero-argument listBundles) — arity fallba
 
 test('fan-out: set ops to every provider route, revision-fenced with one conflict retry', async () => {
   const { moduleExports } = await loadClient()
+  /** @type {any[]} */
   const calls = []
   let revision = 3
   let failOnce = true
   const llmForm = {
     getSnapshot: () => ({ status: 'ready', revision, value: { providers: { sz: {}, openai: {} } } }),
     subscribe: () => () => {},
+    /**
+     * @param {any} ops
+     * @param {number} [expectedRevision]
+     */
     mutate: async (ops, expectedRevision) => {
       calls.push({ ops, expectedRevision })
       if (failOnce && expectedRevision === 3) {
@@ -372,7 +474,7 @@ test('fan-out: set ops to every provider route, revision-fenced with one conflic
       return true
     },
   }
-  const result = await moduleExports.fanOutPixelBudget({ configForms: { get: (ns) => (ns === 'llm-pi-ai' ? llmForm : undefined) } }, 262144)
+  const result = await moduleExports.fanOutPixelBudget({ configForms: { get: /** @param {string} ns */ (ns) => (ns === 'llm-pi-ai' ? llmForm : undefined) } }, 262144)
   assert.equal(result.ok, true)
   assert.equal(result.count, 2)
   assert.equal(calls.length, 2)
@@ -386,7 +488,7 @@ test('fan-out: set ops to every provider route, revision-fenced with one conflic
 test('fan-out: budget === null emits UNSET ops (restore-official path)', async () => {
   const { moduleExports } = await loadClient()
   const llmForm = formFor('llm-pi-ai')
-  const result = await moduleExports.fanOutPixelBudget({ configForms: { get: (ns) => (ns === 'llm-pi-ai' ? llmForm : undefined) } }, null)
+  const result = await moduleExports.fanOutPixelBudget({ configForms: { get: /** @param {string} ns */ (ns) => (ns === 'llm-pi-ai' ? llmForm : undefined) } }, null)
   assert.equal(result.ok, true)
   assert.equal(result.count, 2)
   assert.deepEqual(llmForm.mutateCalls[0].ops, [
@@ -400,13 +502,14 @@ test('fan-out: honest skips for missing namespace / no providers / repeated conf
   const { moduleExports } = await loadClient()
   assert.deepEqual(await moduleExports.fanOutPixelBudget({ configForms: { get: () => undefined } }, 1), { ok: false, reason: 'unavailable' })
   const empty = formFor('llm-pi-ai')
-  empty.getSnapshot = () => ({ status: 'ready', revision: 1, value: { providers: {} } })
+  empty.getSnapshot = () => ({ status: 'ready', revision: 1, value: { providers: {} }, writable: true })
   assert.deepEqual(await moduleExports.fanOutPixelBudget({ configForms: { get: () => empty } }, 1), { ok: false, reason: 'no-providers' })
   const alwaysConflict = {
     getSnapshot: () => ({ status: 'ready', revision: 9, value: { providers: { a: {} } } }),
     subscribe: () => () => {},
-    mutate: async () => false,
+    mutate: /** @param {any} ops @param {number} rev */ async (ops, rev) => false,
   }
+  /** @type {any[]} */
   const calls2 = []
   alwaysConflict.mutate = async (ops, rev) => { calls2.push(rev); return false }
   assert.deepEqual(

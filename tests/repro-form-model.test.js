@@ -27,7 +27,9 @@ const realFormModel = await import(pathToFileURL(path.join(root, '.compiled/form
  * re-render on notify, and expose the official shell/field/action props.
  * ------------------------------------------------------------------ */
 function createMiniReact() {
+  /** @type {any[]} */
   const slots = []
+  /** @type {{ cursor: number, element: any, tree: any, subscribed: boolean }} */
   const state = { cursor: 0, element: null, tree: null, subscribed: false }
   /** Reset hook state so each test mounts a fresh Card instance. */
   function reset() {
@@ -40,18 +42,30 @@ function createMiniReact() {
 
   const react = {
     // Capture only — mount/rerender drive function components so hooks run.
+    /**
+     * @param {any} type
+     * @param {any} props
+     * @param {...any} children
+     */
     createElement(type, props, ...children) {
       return { type, props: { ...props, ...(children.length === 0 ? {} : { children: children.length === 1 ? children[0] : children }) } }
     },
     useEffect() { /* dispose bookkeeping not needed for the repro */ },
+    /**
+     * @param {any} initial
+     */
     useState(initial) {
       const index = state.cursor
       state.cursor += 1
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial
-      return [slots[index], (value) => {
+      return [slots[index], /** @param {any} value */ (value) => {
         slots[index] = typeof value === 'function' ? value(slots[index]) : value
       }]
     },
+    /**
+     * @param {(onStoreChange: () => void) => void} subscribe
+     * @param {() => any} getSnapshot
+     */
     useSyncExternalStore(subscribe, getSnapshot) {
       if (!state.subscribed) {
         state.subscribed = true
@@ -68,6 +82,9 @@ function createMiniReact() {
     return state.tree
   }
 
+  /**
+   * @param {any} element
+   */
   function mount(element) {
     state.element = element
     return rerender()
@@ -80,8 +97,12 @@ function createMiniReact() {
 /* ------------------------------------------------------------------ *
  * Fake scope with REAL SettingsFormScopeSnapshot semantics.
  * ------------------------------------------------------------------ */
+/**
+ * @param {Record<string, any>} initialValue
+ */
 function createFakeScope(initialValue) {
   const listeners = new Set()
+  /** @type {{ status: string, value: Record<string, any>, base: Record<string, any>, user: Record<string, any>, writable: boolean, revision: number }} */
   const state = {
     status: 'ready',
     value: { ...initialValue },
@@ -90,15 +111,23 @@ function createFakeScope(initialValue) {
     writable: true,
     revision: 1,
   }
+  /** @type {{ ops: Array<{ op: string, path: string[], value?: any }>, expectedRevision?: number }[]} */
   const mutateCalls = []
   const scope = {
     mutateCalls,
     listeners,
     getSnapshot: () => state,
+    /**
+     * @param {() => void} listener
+     */
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    /**
+     * @param {Array<{ op: string, path: string[], value?: any }>} ops
+     * @param {number} [expectedRevision]
+     */
     mutate: async (ops, expectedRevision) => {
       mutateCalls.push({ ops: structuredClone(ops), expectedRevision })
       if (expectedRevision !== undefined && expectedRevision !== state.revision) return false
@@ -117,9 +146,11 @@ function createFakeScope(initialValue) {
 }
 
 /* Load the factory once, feeding the REAL compiled model + stub components. */
+/** @type {any} */
 let loaded
 async function loadFactory() {
   if (loaded !== undefined) return loaded
+  /** @type {any} */
   let captured
   globalThis.window = { __ModuleLoader__: { load: (registration) => { captured = registration } } }
   globalThis.document = {
@@ -127,6 +158,7 @@ async function loadFactory() {
     head: { append () {} },
   }
   const miniReact = createMiniReact()
+  /** @param {string} name */
   const stub = (name) => () => ({ type: name })
   const primitives = {
     SettingsFormModel: realFormModel.SettingsFormModel,
@@ -136,6 +168,7 @@ async function loadFactory() {
     Tooltip: stub('Tooltip'),
     IconInfoOutlineRegular: stub('IconInfoOutlineRegular'),
   }
+  /** @param {string} specifier */
   const require = (specifier) => {
     if (specifier === 'react') return miniReact
     if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return primitives
@@ -148,6 +181,10 @@ async function loadFactory() {
   return loaded
 }
 
+/**
+ * @param {any} node
+ * @param {(node: any) => void} visit
+ */
 function walk(node, visit) {
   if (node === null || node === undefined || typeof node !== 'object') return
   visit(node)
@@ -160,20 +197,24 @@ function walk(node, visit) {
   if (node.props && node.props.children && !Array.isArray(node.props.children)) walk(node.props.children, visit)
 }
 
+/**
+ * @param {any} [preparedScope]
+ */
 async function mountCard(preparedScope) {
   const { moduleExports, miniReact } = await loadFactory()
   miniReact.reset()
   const scope = preparedScope ?? createFakeScope({ maxImagePixels: 4_194_304, maxDescribedPerMessage: 20, describeConcurrency: 4 })
+  /** @type {any[]} */
   const registrations = []
   const ctx = {
-    locale: { bind: () => (key) => key, register: () => {} },
+    locale: { bind: () => /** @param {string} key */ (key) => key, register: () => {} },
     remote: { $on: () => () => {}, pluginManager: { listBundles: async () => [{ name: 'dsh-mm-resilience', enabled: true }] } },
-    configForms: { get: (ns) => (ns === 'mm-resilience' ? scope : undefined) },
+    configForms: { get: /** @param {string} ns */ (ns) => (ns === 'mm-resilience' ? scope : undefined) },
     slots: {
-      inject: (name, register) => register(),
-      register: (options, render) => registrations.push({ options, render }),
+      inject: /** @param {string} name @param {() => void} register */ (name, register) => register(),
+      register: /** @param {any} options @param {(props: any) => any} render */ (options, render) => registrations.push({ options, render }),
     },
-    effect: (fn) => {
+    effect: /** @param {() => any} fn */ (fn) => {
       const dispose = fn()
       return typeof dispose === 'function' ? dispose : () => {}
     },
@@ -183,8 +224,11 @@ async function mountCard(preparedScope) {
   // Function components are captured, not invoked: identify them structurally
   // (the official SettingsForm carries state+labels; our fields carry mmrr- ids).
   const query = () => {
+    /** @type {any[]} */
     const forms = []
+    /** @type {any[]} */
     const fields = []
+    /** @type {any[]} */
     const resets = []
     walk(miniReact.mounted(), (node) => {
       if (typeof node.type === 'function' && node.props.state !== undefined && node.props.labels !== undefined) forms.push(node)
@@ -291,16 +335,17 @@ test('V1.F StrictMode/remount safety: hoisted controller survives remount; edits
   const { moduleExports, miniReact } = await loadFactory()
   miniReact.reset()
   const scope = createFakeScope({ maxImagePixels: 4_194_304, maxDescribedPerMessage: 20, describeConcurrency: 4 })
+  /** @type {any[]} */
   const registrations = []
   const ctx = {
-    locale: { bind: () => (key) => key, register: () => {} },
+    locale: { bind: () => /** @param {string} key */ (key) => key, register: () => {} },
     remote: { $on: () => () => {}, pluginManager: { listBundles: async () => [{ name: 'dsh-mm-resilience', enabled: true }] } },
-    configForms: { get: (ns) => (ns === 'mm-resilience' ? scope : undefined) },
+    configForms: { get: /** @param {string} ns */ (ns) => (ns === 'mm-resilience' ? scope : undefined) },
     slots: {
-      inject: (name, register) => register(),
-      register: (options, render) => registrations.push({ options, render }),
+      inject: /** @param {string} name @param {() => void} register */ (name, register) => register(),
+      register: /** @param {any} options @param {(props: any) => any} render */ (options, render) => registrations.push({ options, render }),
     },
-    effect: (fn) => {
+    effect: /** @param {() => any} fn */ (fn) => {
       const dispose = fn()
       return typeof dispose === 'function' ? dispose : () => {}
     },
@@ -314,6 +359,7 @@ test('V1.F StrictMode/remount safety: hoisted controller survives remount; edits
   miniReact.mount(registrations[0].render({ view: 'page' }))
 
   const fieldsOf = () => {
+    /** @type {any[]} */
     const fields = []
     walk(miniReact.mounted(), (node) => {
       if (typeof node.type === 'function' && String(node.props.id ?? '').startsWith('mmrr-') && typeof node.props.onEdit === 'function') fields.push(node)
@@ -321,6 +367,7 @@ test('V1.F StrictMode/remount safety: hoisted controller survives remount; edits
     return fields
   }
   const formOf = () => {
+    /** @type {any} */
     let form
     walk(miniReact.mounted(), (node) => {
       if (typeof node.type === 'function' && node.props.state !== undefined && node.props.labels !== undefined) form = node
@@ -367,6 +414,7 @@ test('V1.H save of a non-pixel field lands and shows the 已保存 status line',
   miniReact.rerender()
   assert.equal(scope.mutateCalls.length, 1)
   assert.deepEqual(scope.mutateCalls[0].ops, [{ op: 'set', path: ['maxDescribedPerMessage'], value: 10 }])
+  /** @type {any} */
   let note = null
   walk(miniReact.mounted(), (node) => { if (node.props?.role === 'status') note = node })
   assert.equal(note?.props?.children, 'savedNote', '已保存 status after a substantive save')

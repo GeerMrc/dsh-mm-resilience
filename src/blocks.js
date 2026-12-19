@@ -12,6 +12,34 @@
  */
 
 /**
+ * An image attachment ref as carried by an image block (host contract; the
+ * plugin reads the identity/geometry fields, everything else passes through).
+ *
+ * @typedef {object} ImageAttachmentRef
+ * @property {string} attachmentId
+ * @property {string} [mediaType]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {number} [bytes]
+ * @property {string} [name]
+ */
+
+/**
+ * A content block on the session surface: open-world host JSON (index
+ * signature absorbs unknown fields); image blocks carry an
+ * {@link ImageAttachmentRef} under `attachment`.
+ *
+ * @typedef {{ [key: string]: unknown }} ContentBlock
+ */
+
+/**
+ * A message on the session surface: open-world host JSON keyed by
+ * id/role/source with a `content` block list.
+ *
+ * @typedef {{ content?: readonly ContentBlock[], source?: { kind?: string }, [key: string]: unknown }} SurfaceMessage
+ */
+
+/**
  * Whether a block is an image whose bytes would still be serialized into a
  * model request (`offloaded: true` blocks project to placeholder text).
  *
@@ -19,7 +47,8 @@
  * @returns {boolean}
  */
 export function isLiveImageBlock(block) {
-  return block !== null && typeof block === 'object' && block.type === 'image' && block.offloaded !== true
+  const candidate = block !== null && typeof block === 'object' ? /** @type {ContentBlock} */ (block) : null
+  return candidate !== null && candidate.type === 'image' && candidate.offloaded !== true
 }
 
 /**
@@ -28,8 +57,8 @@ export function isLiveImageBlock(block) {
  * (id/role/source) are preserved verbatim. No text is added — the transcript
  * stays identical to native DSH.
  *
- * @param {{ content?: readonly unknown[] }} message
- * @returns {object | null} the rewritten message, or null when nothing changed.
+ * @param {SurfaceMessage} message
+ * @returns {SurfaceMessage | null} the rewritten message, or null when nothing changed.
  */
 export function rewriteMessage(message) {
   if (!Array.isArray(message?.content)) return null
@@ -52,8 +81,8 @@ export function rewriteMessage(message) {
  * appearance order, skipping runtime-context messages (the loop re-projects
  * those, so rewrites to them are discarded).
  *
- * @param {readonly { content?: readonly unknown[], source?: { kind?: string } }[]} messages
- * @returns {object[]} unique live image refs.
+ * @param {readonly SurfaceMessage[]} messages
+ * @returns {ImageAttachmentRef[]} unique live image refs.
  */
 export function collectLiveImageRefs(messages) {
   const seen = new Set()
@@ -62,10 +91,12 @@ export function collectLiveImageRefs(messages) {
     if (message?.source?.kind === 'runtime-context' || !Array.isArray(message.content)) continue
     for (const block of message.content) {
       if (!isLiveImageBlock(block)) continue
-      const id = block.attachment.attachmentId
+      // A live image block always carries its attachment (checked above).
+      const attachment = /** @type {ImageAttachmentRef} */ (block.attachment)
+      const id = attachment.attachmentId
       if (seen.has(id)) continue
       seen.add(id)
-      refs.push(block.attachment)
+      refs.push(attachment)
     }
   }
   return refs
@@ -80,8 +111,8 @@ export function collectLiveImageRefs(messages) {
  * described (failed/text-only describes add NO row at all).
  *
  * @param {Map<string, { text: string, provider: string, model: string }>} descriptions
- * @param {object[]} refs - unique live image attachment refs for this batch.
- * @returns {object | null} the frozen context message, or null.
+ * @param {ImageAttachmentRef[]} refs - unique live image attachment refs for this batch.
+ * @returns {{ id: string, role: string, content: readonly { type: string, text: string }[], source: { kind: string, form: string } } | null} the frozen context message, or null.
  */
 export function archiveContextMessage(descriptions, refs) {
   const lines = []

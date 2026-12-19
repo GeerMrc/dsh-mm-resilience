@@ -21,6 +21,8 @@ import z from '@deepseek-ai/schemastery'
  * mirrors attachment-local's DEFAULT_MAX_IMAGES_PER_MESSAGE (20); the pixel
  * ceiling equals the intake-normalization cap (2048×2048), so a larger
  * request budget is unrecoverable by construction.
+ *
+ * @type {{ maxImagePixels: number, maxDescribedPerMessage: number, describeConcurrency: number }}
  */
 export const DEFAULTS = Object.freeze({
   maxImagePixels: 4_194_304,
@@ -37,8 +39,17 @@ export const Config = z.object({
 
 /** Per-key runtime predicates mirroring the schema bounds. */
 const isValid = {
+  /**
+   * @param {number} v
+   */
   maxImagePixels: (v) => Number.isInteger(v) && v >= 262_144 && v <= 4_194_304,
+  /**
+   * @param {number} v
+   */
   maxDescribedPerMessage: (v) => Number.isInteger(v) && v >= 1 && v <= 20,
+  /**
+   * @param {number} v
+   */
   describeConcurrency: (v) => Number.isInteger(v) && v >= 1 && v <= 8,
 }
 
@@ -49,18 +60,20 @@ const isValid = {
  * removed fields are invisible (iteration covers DEFAULTS keys only).
  * Shallow by construction — volatile marks sit exactly on the top-level fields.
  *
- * @param {object | null | undefined} runtime - the config the host handed over.
+ * @param {{ [key: string]: unknown } | null | undefined} runtime - the config the host handed over.
  * @returns {typeof DEFAULTS} the plain snapshot for one decision pass.
  */
 export function materializeConfig(runtime) {
-  const out = { ...DEFAULTS }
-  for (const key of Object.keys(DEFAULTS)) {
+  /** Union-key writes need the record view (the spread copy itself is fine). */
+  const out = /** @type {Record<keyof typeof DEFAULTS, number>} */ ({ ...DEFAULTS })
+  for (const key of /** @type {(keyof typeof DEFAULTS)[]} */ (Object.keys(DEFAULTS))) {
     const value = runtime?.[key]
-    const unwrapped = value !== null && typeof value === 'object' && typeof value.get === 'function'
-      ? value.get()
-      : value
+    // Volatile handle seam: the host hands `{ get() }`s whose committed value
+    // changes in place; the cast documents that handle shape.
+    const handle = value !== null && typeof value === 'object' ? /** @type {{ get?: unknown }} */ (value) : null
+    const unwrapped = typeof handle?.get === 'function' ? handle.get() : value
     if (unwrapped === undefined || unwrapped === null) continue
-    if (!isValid[key](unwrapped)) {
+    if (typeof unwrapped !== 'number' || !isValid[key](unwrapped)) {
       console.warn(`[mm-resilience] config: ignoring invalid "${key}" (${String(unwrapped)}), using default`)
       continue
     }

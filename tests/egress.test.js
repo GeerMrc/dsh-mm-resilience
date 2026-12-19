@@ -8,21 +8,39 @@ import assert from 'node:assert/strict'
 
 import { createEgressState, egressLiveToolImages } from '../src/egress.js'
 
+/** @param {string} attachmentId */
 const ref = (attachmentId) => ({ attachmentId, mediaType: 'image/png', width: 10, height: 10, bytes: 5 })
 
+/**
+ * A session faithful to the surface contract parts the egress pass reads
+ * (open fixture JSON: recorded events and appends stay `any`).
+ *
+ * @param {Map<number, any>} events
+ */
 function fakeSession(events) {
+  /** @type {any[]} */
   const appends = []
   let nextSeq = Math.max(-1, ...events.keys()) + 1
+  /** @type {{ nodes: number[] }} */
   const surface = { nodes: [...events.keys()] }
   return {
     appends,
     surface,
+    /**
+     * @param {number} seq
+     */
     eventAt: (seq) => events.get(seq),
+    /**
+     * @param {string} type
+     * @param {any} data
+     * @param {{ surfaceOp?: { op: string, startSeq?: number, endSeq?: number }, sourceEventSeqs?: number[] }} [options]
+     */
     append(type, data, options) {
       const seq = nextSeq
       nextSeq += 1
       if (options?.surfaceOp?.op === 'replace') {
-        surface.nodes = surface.nodes.filter((n) => n !== options.surfaceOp.startSeq)
+        const startSeq = options.surfaceOp.startSeq
+        surface.nodes = surface.nodes.filter((n) => n !== startSeq)
       }
       surface.nodes.push(seq)
       events.set(seq, { type, data })
@@ -32,6 +50,11 @@ function fakeSession(events) {
   }
 }
 
+/**
+ * @param {number} seq
+ * @param {any[]} content
+ * @param {any} [extra]
+ */
 const toolResult = (seq, content, extra = {}) => ({
   seq,
   type: 'tool/result',
@@ -88,11 +111,13 @@ test('fence: seen-but-never-requested results are NOT cleared (reject path)', ()
 })
 
 test('offloaded and text-only results are untouched; non tool/result ignored', () => {
-  const session = fakeSession(new Map([
+  /** @type {[number, any][]} */
+  const entries = [
     [1, toolResult(1, [{ type: 'image', attachment: ref('a'), offloaded: true }])],
     [2, toolResult(2, [{ type: 'text', text: '纯文本' }])],
     [3, { type: 'user/message', data: { role: 'user', content: [{ type: 'image', attachment: ref('b') }], id: 'u1', source: { kind: 'user' } } }],
-  ]))
+  ]
+  const session = fakeSession(new Map(entries))
   const state = createEgressState()
   state.requestedSinceSeen = true
   assert.deepEqual(egressLiveToolImages(session, state), [])
@@ -110,7 +135,7 @@ test('multiple live results each get their own replace; content-only change', ()
   const replaced = egressLiveToolImages(session, state)
   assert.deepEqual(replaced.sort(), [1, 2])
   const second = session.appends.find((a) => a.options.surfaceOp.startSeq === 2)
-  assert.equal(second.data.message.content.filter((b) => b.type === 'image' && b.offloaded === true).length, 2)
+  assert.equal(second.data.message.content.filter(/** @param {any} b */ (b) => b.type === 'image' && b.offloaded === true).length, 2)
   assert.deepEqual(second.data.meta, { x: 1 }, 'non-content event data preserved verbatim')
 })
 

@@ -19,17 +19,23 @@
 
 /**
  * Minimal snapshot store on the official sync-flush contract.
- * @param init - initial state.
- * @returns the store (set/subscribe/getSnapshot).
+ * @param {unknown} init - initial state.
+ * @returns {{ set(next: unknown): void, subscribe(listener: () => void): () => void, getSnapshot(): unknown }} the store (set/subscribe/getSnapshot).
  */
 export function createSnapshotStore(init) {
   let state = init
   const listeners = new Set()
   return {
+    /**
+     * @param {unknown} next
+     */
     set(next) {
       state = next
       for (const listener of listeners) listener()
     },
+    /**
+     * @param {() => void} listener
+     */
     subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

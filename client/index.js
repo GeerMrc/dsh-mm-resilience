@@ -20,23 +20,79 @@
  * plugin page and shows the official unavailable state otherwise. The
  * bundle's Plugins-page enable switch is the plugin's only on/off.
  */
+/// <reference path="./host-globals.d.ts" />
 window.__ModuleLoader__.load({
   id: 'dsh-mm-resilience',
   factory: (require) => {
+    /** @type {{ exports: Record<string, unknown> }} */
     var module = { exports: {} }
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
-    const { createElement, useEffect, useState, useSyncExternalStore } = require('react')
+    // The host loader supplies react and the primitives barrel through the
+    // classic-script require seam; that seam is runtime-tested (client.test.js
+    // fakes, repro-form-model.test.js real compiled model), so both
+    // destructures stay `any` instead of pulling node_modules type faces that
+    // this prebuilt file never imports statically.
+    const { createElement, useEffect, useState, useSyncExternalStore } = /** @type {any} */ (require('react'))
     const {
       SettingsForm, SettingsValueField, SettingsFormModel, settingsNumberField,
       Tooltip, IconInfoOutlineRegular,
-    } = require('@deepseek-ai/dsh-client-ui-primitives')
+    } = /** @type {any} */ (require('@deepseek-ai/dsh-client-ui-primitives'))
 
     const NS = 'mm-resilience'
     const BUNDLE_KEY = 'dsh-mm-resilience'
     const LLM_NS = 'llm-pi-ai'
     const PIXEL_MIN = 262144
     const PIXEL_MAX = 4194304
+
+    /** A config-form mutate op over a provider route row. */
+    /**
+     * @typedef {object} MutateOp
+     * @property {string} op
+     * @property {string[]} path
+     * @property {number} [value]
+     */
+
+    /** One config-form snapshot as the client half reads it (open-world beyond). */
+    /**
+     * @typedef {object} FormSnapshot
+     * @property {string} status
+     * @property {unknown} [revision]
+     * @property {boolean} [writable]
+     * @property {{ [key: string]: unknown }} [value]
+     * @property {{ [key: string]: unknown }} [user]
+     * @property {{ [key: string]: unknown }} [base]
+     */
+
+    /** A config-form scope as the client half consumes it. */
+    /**
+     * @typedef {object} ConfigForm
+     * @property {() => FormSnapshot} getSnapshot
+     * @property {(listener: () => void) => () => void} [subscribe]
+     * @property {(ops: MutateOp[], revision: unknown) => Promise<boolean>} mutate
+     */
+
+    /** The fan-out outcome surface (ok carries the route count). */
+    /**
+     * @typedef {{ ok: true, count: number } | { ok: false, reason: 'unavailable' | 'no-providers' | 'conflict' | 'failed' }} FanoutResult
+     */
+
+    /** A plugin bundle row as listBundles returns it. */
+    /**
+     * @typedef {object} BundleLike
+     * @property {string} [name]
+     * @property {boolean} [enabled]
+     */
+
+    /** The web client context surface apply() consumes (open-world beyond). */
+    /**
+     * @typedef {object} ClientHostContext
+     * @property {{ bind(ns: string): (key: string) => string, register(ns: string, dict: object): unknown }} locale
+     * @property {{ get(ns: string): ConfigForm | undefined }} configForms
+     * @property {{ $on(event: string, listener: () => void): unknown, pluginManager: { listBundles(...args: unknown[]): Promise<BundleLike[]> } }} remote
+     * @property {{ inject(name: string, register: () => unknown): unknown, register(options: { name: string, key: string, locale?: string }, render: (slotProps?: { view?: string }) => unknown): unknown }} slots
+     * @property {(setup: () => unknown, label?: string) => unknown} effect
+     */
 
     const zh = {
       formUnavailable: '设置暂不可用', formReadOnly: '只读', formSaveFailed: '保存失败',
@@ -100,11 +156,18 @@ window.__ModuleLoader__.load({
      * A numeric field spec that only accepts integers within [min, max]
      * (the official subagent limitField pattern: out-of-range drafts become
      * invalid inline instead of failing at the host schema on save).
+     *
+     * @param {string} field
+     * @param {number} min
+     * @param {number} max
      */
     function boundedField(field, min, max) {
       const numeric = settingsNumberField(field)
       return {
         ...numeric,
+        /**
+         * @param {string} text
+         */
         parse: (text) => {
           const write = numeric.parse(text)
           if (write === undefined || write.kind !== 'set') return write
@@ -119,14 +182,22 @@ window.__ModuleLoader__.load({
      * provider route: providers-keys-only, one atomic mutate, revision-fenced
      * with a single re-read retry on conflict. `budget === null` restores the
      * official default by UNSETTING the per-route override.
+     *
+     * @param {{ configForms: { get(ns: string): ConfigForm | undefined } }} ctx
+     * @param {number | null} budget
+     * @returns {Promise<FanoutResult>}
      */
     async function fanOutPixelBudget(ctx, budget) {
       const form = ctx.configForms.get(LLM_NS)
       if (form === undefined) return { ok: false, reason: 'unavailable' }
+      /**
+       * @returns {Promise<FanoutResult>}
+       */
       const attempt = async () => {
         const snapshot = form.getSnapshot()
         if (snapshot.status !== 'ready') return { ok: false, reason: 'unavailable' }
-        const providers = snapshot.value?.providers
+        // Snapshot value is open-world JSON; the fan-out reads the providers map.
+        const providers = /** @type {{ [route: string]: { requestImagePixelBudget?: number } | null } | null | undefined} */ (snapshot.value?.providers)
         if (providers === undefined || providers === null || typeof providers !== 'object') {
           return { ok: false, reason: 'no-providers' }
         }
@@ -154,11 +225,19 @@ window.__ModuleLoader__.load({
     const FIELD_DEFAULTS = { pixels: 4_194_304, count: 20, concurrency: 4 }
     /** UI field key → schema field key (committed values are schema-keyed). */
     const SCHEMA_KEY = { pixels: 'maxImagePixels', count: 'maxDescribedPerMessage', concurrency: 'describeConcurrency' }
+    /** UI field keys in grid order. */
+    /**
+     * @type {('pixels' | 'count' | 'concurrency')[]}
+     */
+    const UI_KEYS = ['pixels', 'count', 'concurrency']
 
     /**
      * Field label as a node: the label text with a hover ⓘ Tooltip beside
      * it, rendered inline inside the official field's own label row (the
      * official component renders `{props.label}` verbatim).
+     *
+     * @param {string} text
+     * @param {string} tip
      */
     function labelWithTip(text, tip) {
       return createElement('span', null, text,
@@ -174,6 +253,11 @@ window.__ModuleLoader__.load({
      * committed value — differs from the official default, so editing back
      * to the default hides it immediately. A save that lands shows 已保存
      * in the status line instead of any badge.
+     *
+     * @param {'pixels' | 'count' | 'concurrency'} key
+     * @param {{ invalid?: boolean, text?: string }} state - the field's live UI state.
+     * @param {unknown} committed - the field's committed schema value (open-world read).
+     * @returns {boolean}
      */
     function differsFromDefault(key, state, committed) {
       const staged = state.invalid ? undefined : Number(state.text)
@@ -181,6 +265,11 @@ window.__ModuleLoader__.load({
       return effective !== undefined && effective !== FIELD_DEFAULTS[key]
     }
 
+    /**
+     * @param {(key: string) => string} t
+     * @param {FanoutResult} applied
+     * @returns {string}
+     */
     function fanoutNote(t, applied) {
       if (applied.ok) return t('fanoutApplied').replace('{n}', String(applied.count))
       if (applied.reason === 'no-providers') return t('fanoutNoProviders')
@@ -189,6 +278,12 @@ window.__ModuleLoader__.load({
       return t('fanoutConflict')
     }
 
+    /**
+     * @param {object} props
+     * @param {ClientHostContext} props.ctx
+     * @param {(key: string) => string} props.t
+     * @param {{ model: any, store: any, scope: ConfigForm, dispose: () => void }} props.controller - one per plugin lifetime (see createCardController).
+     */
     function Card(props) {
       // The controller is created ONCE in apply() and lives with the plugin
       // (official web-search/subagent card pattern). A component-lifecycle
@@ -212,6 +307,11 @@ window.__ModuleLoader__.load({
       const disabled = !shell.writable || shell.saving
       const committed = scope.getSnapshot().value ?? {}
 
+      /**
+       * @param {'pixels' | 'count' | 'concurrency'} key
+       * @param {string} labelKey
+       * @param {string} hintKey
+       */
       const fieldProps = (key, labelKey, hintKey) => ({
         id: `mmrr-${key}`,
         label: labelWithTip(t(labelKey), t(`${key}Tip`)),
@@ -225,7 +325,13 @@ window.__ModuleLoader__.load({
         disabled,
       })
 
+      /**
+       * @param {'pixels' | 'count' | 'concurrency'} key
+       */
       const differs = (key) => differsFromDefault(key, state[key], committed[SCHEMA_KEY[key]])
+      /**
+       * @param {'pixels' | 'count' | 'concurrency'} key
+       */
       const stageReset = (key) => {
         if (key === 'pixels') setPixelStaged('clear')
         actions.resetField(SCHEMA_KEY[key])
@@ -271,12 +377,15 @@ window.__ModuleLoader__.load({
           // One merged user-settings region: three fields, no section
           // headings (the page already draws the plugin title/description).
           createElement('div', { className: 'mmrr-limits' },
-            ...['pixels', 'count', 'concurrency'].map((key) => createElement('div', {
+            ...UI_KEYS.map((key) => createElement('div', {
               className: key === 'concurrency' ? 'mmrr-cell mmrr-cell--wide' : 'mmrr-cell',
               key: `cell-${key}`,
             },
               createElement(SettingsValueField, {
                 ...fieldProps(key, `${key}Label`, `${key}Hint`),
+                /**
+                 * @param {string} text
+                 */
                 onEdit: (text) => {
                   if (key === 'pixels') setPixelStaged('set')
                   actions.edit(SCHEMA_KEY[key], text)
@@ -305,6 +414,9 @@ window.__ModuleLoader__.load({
      * message is the exact generation signal: try the 0.3 form first, fall
      * back to the 0.2 form only on it, and let every other failure reach the
      * caller's existing warn-only catch unchanged.
+     *
+     * @param {{ listBundles(...args: unknown[]): Promise<BundleLike[]> }} pluginManager - rest form: the arity differs per gateway generation.
+     * @returns {Promise<BundleLike[]>}
      */
     async function listBundlesCompat(pluginManager) {
       try {
@@ -326,6 +438,8 @@ window.__ModuleLoader__.load({
      * (guarded unset — only rows still equal to the plugin's committed
      * effective value; divergent manual rows survive). Idempotent with the
      * host-side hook (the second pass finds no matching rows).
+     *
+     * @param {ClientHostContext} ctx
      */
     function watchDisableHandover(ctx) {
       return ctx.remote.$on('plugin-manager/changed', () => {
@@ -334,15 +448,18 @@ window.__ModuleLoader__.load({
             const bundles = await listBundlesCompat(ctx.remote.pluginManager)
             const own = Array.isArray(bundles) ? bundles.find((bundle) => bundle?.name === BUNDLE_KEY) : undefined
             if (own !== undefined && own.enabled === true) return
-            const ownForm = ctx.configForms.get(NS)
-            const llmForm = ctx.configForms.get(LLM_NS)
+            // Both namespaces are always served while this watch is live
+            // (our own by the configured ledger, llm-pi-ai by the host).
+            const ownForm = /** @type {ConfigForm} */ (ctx.configForms.get(NS))
+            const llmForm = /** @type {ConfigForm} */ (ctx.configForms.get(LLM_NS))
             const effective = ownForm.getSnapshot().value?.maxImagePixels
             if (typeof effective !== 'number' || !Number.isFinite(effective)) return
             const snapshot = llmForm.getSnapshot()
-            const providers = snapshot.value?.providers
+            // Snapshot value is open-world JSON; the handover reads providers layers.
+            const providers = /** @type {{ [route: string]: { requestImagePixelBudget?: number } | null } | null | undefined} */ (snapshot.value?.providers)
             if (providers === undefined || providers === null || typeof providers !== 'object') return
-            const userProviders = snapshot.user?.providers
-            const baseProviders = snapshot.base?.providers
+            const userProviders = /** @type {{ [route: string]: { requestImagePixelBudget?: number } | null } | undefined} */ (snapshot.user?.providers)
+            const baseProviders = /** @type {{ [route: string]: { requestImagePixelBudget?: number } | null } | undefined} */ (snapshot.base?.providers)
             const ops = Object.keys(providers).flatMap((route) => {
               const valueRow = providers[route]?.requestImagePixelBudget
               const userRow = userProviders?.[route]?.requestImagePixelBudget
@@ -365,7 +482,7 @@ window.__ModuleLoader__.load({
               if (!accepted) console.warn('[mm-resilience] disable handover: revision conflict, row(s) not cleared')
             }
           } catch (error) {
-            console.warn('[mm-resilience] disable handover skipped:', error?.message ?? error)
+            console.warn('[mm-resilience] disable handover skipped:', error instanceof Error ? error.message : error)
           }
         })()
       })
@@ -373,7 +490,10 @@ window.__ModuleLoader__.load({
 
     /** One card controller per plugin lifetime (official web-search pattern):
      * the SettingsFormModel is created once, bound once, and disposed only
-     * when the plugin fiber goes away — never on component unmount. */
+     * when the plugin fiber goes away — never on component unmount.
+     * @param {ConfigForm} form
+     * @returns {{ model: any, store: any, scope: ConfigForm, dispose: () => void }}
+     */
     function createCardController(form) {
       const model = new SettingsFormModel(form, [
         boundedField('maxImagePixels', PIXEL_MIN, PIXEL_MAX),
@@ -389,6 +509,9 @@ window.__ModuleLoader__.load({
       return { model, store, scope: form, dispose: () => { model.dispose() } }
     }
 
+    /**
+     * @param {ClientHostContext} ctx
+     */
     function apply(ctx) {
       const t = ctx.locale.bind(NS)
       ctx.effect(() => ctx.locale.register(NS, { zh, en }))
@@ -399,7 +522,9 @@ window.__ModuleLoader__.load({
         document.head.append(style)
         return () => { style.remove() }
       })
-      const controller = createCardController(ctx.configForms.get(NS))
+      // The plugin's own namespace is always served at apply time (configured
+      // ledger); the assert documents that guarantee over the optional get().
+      const controller = createCardController(/** @type {ConfigForm} */ (ctx.configForms.get(NS)))
       ctx.effect(() => () => { controller.dispose() }, 'mm-resilience: form subscription')
       ctx.effect(() => watchDisableHandover(ctx), 'mm-resilience: disable handover watch')
       // Unconditional: the configured-ledger gate needs this live registration,
@@ -408,7 +533,10 @@ window.__ModuleLoader__.load({
         name: 'plugins.bundle.config',
         key: BUNDLE_KEY,
         locale: NS,
-      }, (slotProps) => {
+      }, /**
+        * @param {{ view?: string }} [slotProps]
+        */
+      (slotProps) => {
         const view = slotProps?.view ?? 'page'
         if (view === 'summary') return createElement('span', null, t('summary'))
         return createElement(Card, { ctx, t, controller })

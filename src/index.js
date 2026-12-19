@@ -35,9 +35,24 @@ export const name = 'dsh-mm-resilience'
  * packages/core/agent/src/index.ts:260). */
 export const inject = ['llm', 'tools', 'agents']
 
+/** The pre-step event payload surface the archive listener reads. */
 /**
- * @param {import('@deepseek-ai/cordis').Context} ctx
- * @param {object} rawConfig - volatile handles or plain values, read live.
+ * @typedef {object} PreStepPayload
+ * @property {{ session?: object | null }} [agent]
+ * @property {{ provider?: unknown, model?: unknown }} [modelSelection]
+ * @property {AbortSignal} [signal]
+ */
+
+/** The pre-step waterfall decision surface the listener returns/forwards. */
+/**
+ * @typedef {object} PreStepDecision
+ * @property {string} [kind]
+ * @property {import('./blocks.js').SurfaceMessage[]} [messages]
+ */
+
+/**
+ * @param {import('./tool.js').HostContext} ctx
+ * @param {{ [key: string]: unknown }} rawConfig - volatile handles or plain values, read live.
  */
 export function apply(ctx, rawConfig) {
   /** Live snapshot per event (volatile fields are `{ get() }` handles whose
@@ -46,7 +61,14 @@ export function apply(ctx, rawConfig) {
   const describer = createDescriber({ llm: ctx.llm, configRef: liveConfig })
   /** Per-session egress fence (WeakMap: state dies with the session). */
   const egressStates = new WeakMap()
+  /**
+   * State for one session; a session-less pre-step (agent absent) gets a
+   * throwaway state — there is no surface to fence.
+   * @param {object | null | undefined} session
+   * @returns {import('./egress.js').EgressState}
+   */
   const egressStateOf = (session) => {
+    if (session === null || session === undefined) return createEgressState()
     let state = egressStates.get(session)
     if (state === undefined) {
       state = createEgressState()
@@ -66,17 +88,25 @@ export function apply(ctx, rawConfig) {
   // effective budget; on disable (fiber destroy), unset rows still carrying
   // our value so the official default takes over again. Divergent manual
   // rows are never touched; both paths are warn-only (see handover.js).
-  const settings = () => (typeof ctx.get === 'function' ? ctx.get('settings') : undefined)
+  const settings = () => (typeof ctx.get === 'function'
+    // The settings service is asserted here: the host serves it on every
+    // profile this plugin can activate under.
+    ? /** @type {import('./handover.js').SettingsService | undefined} */ (ctx.get('settings'))
+    : undefined)
   const effectivePixels = () => liveConfig().maxImagePixels
   void reconcileTakeover(settings(), effectivePixels())
   ctx.effect(() => () => { void revertHandover(settings(), effectivePixels()) }, 'mm-resilience: pixel-budget handover')
 
-  ctx.on('agent/pre-step', async (payload, next) => {
+  ctx.on('agent/pre-step', /**
+    * @param {PreStepPayload} payload
+    * @param {() => Promise<PreStepDecision>} next
+    */
+  async (payload, next) => {
     // Egress first, fenced on rode-once (see egress.js); warn-only.
     try {
       egressLiveToolImages(payload?.agent?.session, egressStateOf(payload?.agent?.session))
     } catch (error) {
-      console.warn(`[mm-resilience] egress pass skipped: ${error?.message ?? error}`)
+      console.warn(`[mm-resilience] egress pass skipped: ${error instanceof Error ? error.message : error}`)
     }
 
     const decision = await next()
@@ -91,17 +121,19 @@ export function apply(ctx, rawConfig) {
 
     // The describe route is the claiming step's model selection, period.
     const modelSelection = payload?.modelSelection
+    /** @type {{ provider: string, model: string } | null} */
     let route = null
     if (typeof modelSelection?.provider === 'string' && typeof modelSelection?.model === 'string'
       && modelSelection.provider !== '' && modelSelection.model !== '') {
       route = { provider: modelSelection.provider, model: modelSelection.model }
     }
+    /** @type {Map<string, import('./describe.js').DescribeEntry>} */
     let descriptions = new Map()
     if (route !== null) {
       try {
         descriptions = await describer.describeImages(refs, route, payload?.signal)
       } catch (error) {
-        console.warn(`[mm-resilience] describe pass skipped: ${error?.message ?? error}`)
+        console.warn(`[mm-resilience] describe pass skipped: ${error instanceof Error ? error.message : error}`)
       }
     }
 

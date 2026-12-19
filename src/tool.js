@@ -51,10 +51,80 @@ const OUTPUT_SCHEMA = {
   additionalProperties: false,
 }
 
+/** A settled `mm_view_image` result (description plus the archived ref). */
+/**
+ * @typedef {object} ViewImageResult
+ * @property {string} attachmentId
+ * @property {string} description
+ * @property {string} provider
+ * @property {string} model
+ * @property {string} [mediaType]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {number} [bytes]
+ * @property {string} [name]
+ */
+
+/** A session surface as read by the re-view ref resolution.
+ * Surface blocks are open-world host JSON (index signature absorbs unknown
+ * fields); image blocks carry an ImageAttachmentRef under `attachment`. */
+/**
+ * @typedef {object} ToolExecSession
+ * @property {() => { config?: { provider?: unknown, model?: unknown } } | null | undefined} [requestHeader]
+ * @property {() => readonly { content?: readonly ({ attachment?: import('./blocks.js').ImageAttachmentRef, [key: string]: unknown })[] }[]} [deriveMessages]
+ */
+
+/** The tool-execution context surface `execute` consumes. */
+/**
+ * @typedef {object} ToolExecContext
+ * @property {AbortSignal} signal
+ * @property {{ options?: { provider?: unknown, model?: unknown }, session?: ToolExecSession }} [agent]
+ */
+
+/** The full tool definition createViewImageTool produces. */
+/**
+ * @typedef {object} ViewImageTool
+ * @property {string} name
+ * @property {string} description
+ * @property {{ properties: { [key: string]: unknown } }} parameters
+ * @property {number} timeoutMs
+ * @property {() => boolean} isConcurrencySafe
+ * @property {{ schema: object, render(args: object, value: ViewImageResult): { type: string, [key: string]: unknown }[] }} output
+ * @property {(args: { attachmentId?: unknown }, exec: ToolExecContext) => Promise<ViewImageResult>} execute
+ * @property {(input: { modelSelection?: { provider?: unknown, model?: unknown }, signal?: AbortSignal }) => Promise<boolean>} whenHandler
+ */
+
+/** A named tool definition as the registries key it (open-world beyond `name`). */
+/**
+ * @typedef {{ name: string }} ToolDefinition
+ */
+
+/** An Agent's route-bearing surface (open-world beyond `model.current()`). */
+/**
+ * @typedef {{ model?: { current(): { provider?: unknown, model?: unknown } | null | undefined } | null }} RouteBearer
+ */
+
+/**
+ * Host context surface this plugin consumes. Declared structurally (not as
+ * `import('@deepseek-ai/cordis').Context`) because a plugin's own compilation
+ * never sees the host's declaration merging: llm/tools/agents are injected
+ * services and the plugin's event vocabulary is its own. The `on` listener
+ * takes `any[]` because the host event set is open; each of this plugin's
+ * listeners annotates its own payload concretely.
+ *
+ * @typedef {object} HostContext
+ * @property {{ resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{ inputModalities?: string[] } | null | undefined>, stream(request: { provider: string, model: string, messages: object[], maxTokens: number, signal: AbortSignal }): AsyncIterable<{ type?: string, text?: string }> }} llm
+ * @property {{ include?(registry: object): unknown, register(definition: object, options?: { when?: (input: { modelSelection?: { provider?: unknown, model?: unknown }, signal?: AbortSignal }) => Promise<boolean> | boolean }): unknown }} tools
+ * @property {{ list(): RouteBearer[], get(id: unknown): RouteBearer | undefined }} [agents]
+ * @property {(event: string, listener: (...args: any[]) => any) => unknown} on
+ * @property {(setup: () => unknown, label?: string) => unknown} effect
+ * @property {(name: string) => unknown} [get]
+ */
+
 /**
  * Whether a route declares image input; a failing capability lookup is an
  * honest "not capable" (never throws).
- * @param {{ resolveModelInfo: Function }} llm
+ * @param {{ resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{ inputModalities?: string[] } | null | undefined> }} llm
  * @param {string} provider
  * @param {string} model
  * @param {AbortSignal} [signal]
@@ -85,13 +155,15 @@ async function imageCapable(llm, provider, model, signal) {
  * `packages/core/tools/src/index.ts` ToolLayer.candidates/names).
  */
 class AgentScopedToolRegistry {
+  /** @type {Map<string, ToolDefinition>} */
   #entries = new Map()
+  /** @type {WeakMap<object, Set<string>>} */
   #added = new WeakMap()
 
   /**
    * Register a tool for the unscoped view (catalogs, restrictions, include
    * conflict checks); per-Agent visibility still requires `set`.
-   * @param {object} tool - ToolDefinition.
+   * @param {ToolDefinition} tool - ToolDefinition.
    * @returns {() => void} disposer that unregisters the tool.
    */
   register(tool) {
@@ -106,6 +178,7 @@ class AgentScopedToolRegistry {
    * @param {readonly string[]} names - registered tool names to show; an
    * empty list hides every tool.
    * @throws {Error} when a name is not registered here.
+   * @returns {void}
    */
   set(agent, names) {
     const unknown = names.filter((name) => !this.#entries.has(name))
@@ -120,7 +193,7 @@ class AgentScopedToolRegistry {
    * nothing, the unscoped view sees every registered tool.
    * @param {string} name
    * @param {object} [scope] - viewing Agent; omitted for the unscoped view.
-   * @returns {object | undefined}
+   * @returns {ToolDefinition | undefined}
    */
   get(name, scope) {
     if (scope !== undefined && this.#added.get(scope)?.has(name) !== true) return undefined
@@ -130,7 +203,7 @@ class AgentScopedToolRegistry {
   /**
    * All tools a scope resolves; agents without an added set see nothing.
    * @param {object} [scope] - viewing Agent; omitted for the unscoped view.
-   * @returns {object[]}
+   * @returns {ToolDefinition[]}
    */
   getAll(scope) {
     const all = [...this.#entries.values()]
@@ -143,7 +216,7 @@ class AgentScopedToolRegistry {
 /**
  * An Agent's current model selection as a route pair, or null when the
  * Agent exposes no resolvable route (then the tool stays hidden).
- * @param {object} agent
+ * @param {RouteBearer} agent
  * @returns {{ provider: string, model: string } | null}
  */
 function routeOf(agent) {
@@ -166,30 +239,41 @@ function sameRoute(a, b) {
 
 /**
  * @param {object} deps
- * @param {{ resolveModelInfo: Function }} deps.llm
- * @param {{ describeImages(refs: object[], route: {provider: string, model: string} | null, signal?: AbortSignal): Promise<Map> }} deps.describer
- * @returns {object} ToolDefinition plus a `whenHandler` used as the 0.2-line
+ * @param {{ resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{ inputModalities?: string[] } | null | undefined> }} deps.llm
+ * @param {{ describeImages(refs: import('./blocks.js').ImageAttachmentRef[], route: { provider: string, model: string } | null, signal?: AbortSignal): Promise<Map<string, import('./describe.js').DescribeEntry>> }} deps.describer
+ * @returns {ViewImageTool} ToolDefinition plus a `whenHandler` used as the 0.2-line
  * register `when` condition.
  */
 export function createViewImageTool({ llm, describer }) {
+  /**
+   * @param {ToolExecSession | null | undefined} session
+   * @param {string} attachmentId
+   * @returns {import('./blocks.js').ImageAttachmentRef | null}
+   */
   function resolveSurfaceRef(session, attachmentId) {
-    const messages = typeof session?.deriveMessages === 'function' ? session.deriveMessages() : []
+    const derive = session?.deriveMessages
+    const messages = typeof derive === 'function' ? derive() : []
     for (const message of messages) {
       if (!Array.isArray(message?.content)) continue
       for (const block of message.content) {
-        if (block?.type === 'image' && block.attachment?.attachmentId === attachmentId) return block.attachment
+        if (block?.type === 'image' && block.attachment?.attachmentId === attachmentId) return block.attachment ?? null
       }
     }
     return null
   }
 
+  /**
+   * @param {{ attachmentId?: unknown }} args
+   * @param {ToolExecContext} exec
+   * @returns {Promise<ViewImageResult>}
+   */
   async function execute(args, exec) {
     const attachmentId = args?.attachmentId
     if (typeof attachmentId !== 'string' || attachmentId === '') {
       throw new Error('mm_view_image: attachmentId is required')
     }
     // Execute-time strict route gate (read_image's assertImageCapableRoute shape).
-    const routed = exec.agent?.session?.requestHeader()?.config
+    const routed = exec.agent?.session?.requestHeader?.()?.config
     const provider = routed?.provider ?? exec.agent?.options?.provider
     const model = routed?.model ?? exec.agent?.options?.model
     if (typeof provider !== 'string' || provider === '' || typeof model !== 'string' || model === '') {
@@ -239,6 +323,10 @@ export function createViewImageTool({ llm, describer }) {
     isConcurrencySafe: () => true,
     output: {
       schema: OUTPUT_SCHEMA,
+      /**
+       * @param {object} args
+       * @param {ViewImageResult} value
+       */
       render(args, value) {
         const identity = value.name === undefined ? value.attachmentId : `${value.name} (${value.attachmentId})`
         const text = value.description === ''
@@ -259,7 +347,10 @@ export function createViewImageTool({ llm, describer }) {
       },
     },
     execute,
-    /** 0.2-line register(def, { when }) condition — image-capable routes only. */
+    /** 0.2-line register(def, { when }) condition — image-capable routes only.
+     * @param {{ modelSelection?: { provider?: unknown, model?: unknown }, signal?: AbortSignal }} input
+     * @returns {Promise<boolean>}
+     */
     whenHandler: async ({ modelSelection, signal }) => {
       const provider = modelSelection?.provider
       const model = modelSelection?.model
@@ -291,10 +382,10 @@ export function createViewImageTool({ llm, describer }) {
  * the step-time `when` activation): falls back to the unchanged
  * dual-parameter register.
  *
- * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
+ * @param {Omit<HostContext, 'llm'>} ctx - plugin context (the registration path reads tools/agents/on/effect; llm arrives via deps).
  * @param {object} deps
- * @param {{ resolveModelInfo: Function }} deps.llm
- * @param {{ describeImages(refs: object[], route: {provider: string, model: string} | null, signal?: AbortSignal): Promise<Map> }} deps.describer
+ * @param {{ resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{ inputModalities?: string[] } | null | undefined> }} deps.llm
+ * @param {{ describeImages(refs: import('./blocks.js').ImageAttachmentRef[], route: { provider: string, model: string } | null, signal?: AbortSignal): Promise<Map<string, import('./describe.js').DescribeEntry>> }} deps.describer
  * @returns {AgentScopedToolRegistry | undefined} the per-Agent registry on
  * the 0.3 line (`registry.get(name, agent)` reports whether that Agent
  * currently has the tool); undefined on the 0.2 fallback.
@@ -315,9 +406,14 @@ export function registerViewImageTool(ctx, { llm, describer }) {
 
   let closed = false
   ctx.effect(() => () => { closed = true }, 'mm-resilience: view-image agent checks')
-  /** Latest check per Agent, keyed by identity so a newer check supersedes it. */
+  /** Latest check per Agent, keyed by identity so a newer check supersedes it.
+   * @type {WeakMap<object, { route: { provider: string, model: string } | null }>}
+   */
   const checks = new WeakMap()
 
+  /**
+   * @param {RouteBearer} agent
+   */
   const check = async (agent) => {
     const route = routeOf(agent)
     const latest = { route }
@@ -325,12 +421,22 @@ export function registerViewImageTool(ctx, { llm, describer }) {
     const capable = route !== null && await imageCapable(llm, route.provider, route.model)
     if (!closed && checks.get(agent) === latest) registry.set(agent, capable ? [toolDefinition.name] : [])
   }
+  /**
+   * @param {RouteBearer} agent
+   */
   const checkInBackground = (agent) => {
     void check(agent)
   }
 
-  ctx.on('agent/created', async ({ agent }) => { await check(agent) })
-  ctx.on('session/event', (session, event) => {
+  ctx.on('agent/created', /**
+    * @param {{ agent: RouteBearer }} payload
+    */
+  async ({ agent }) => { await check(agent) })
+  ctx.on('session/event', /**
+    * @param {{ id?: unknown }} session
+    * @param {{ type?: string }} event
+    */
+  (session, event) => {
     if (event?.type !== 'model/selection' && event?.type !== 'request/header' && event?.type !== 'agent-preset/selected') return
     const agent = ctx.agents?.get(session?.id)
     if (agent === undefined) return

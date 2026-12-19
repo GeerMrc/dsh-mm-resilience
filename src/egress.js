@@ -34,7 +34,19 @@ import { isLiveImageBlock } from './blocks.js'
  *   request derivation over the seen surface) followed the previous pre-step.
  */
 
-/** Create a fresh fence state for one session. */
+/**
+ * The session-surface members this pass consumes (core Session API; older
+ * hosts may lack the surface projection, hence the warned degrade path).
+ *
+ * @typedef {object} SessionEgressSurface
+ * @property {{ nodes?: Iterable<number> }} [surface]
+ * @property {(seq: number) => { type?: string, data?: { message?: { content?: unknown[] } | null } | undefined } | undefined} [eventAt]
+ * @property {(type: string, data: object, options: object) => unknown} [append]
+ */
+
+/** Create a fresh fence state for one session.
+ * @returns {EgressState}
+ */
 export function createEgressState() {
   return { seen: new Set(), requestedSinceSeen: false }
 }
@@ -49,7 +61,7 @@ let warnedNoSurfaceApi = false
  * a no-op when the host lacks `surface.nodes`/`eventAt` (warned once — a
  * silent dead safety net is the failure class this plugin exists to kill).
  *
- * @param {object | null | undefined} session - the agent's Session.
+ * @param {SessionEgressSurface | null | undefined} session - the agent's Session.
  * @param {EgressState} state - the session's fence state; `seen` is updated
  *   by this pass, `requestedSinceSeen` is owned by the caller.
  * @returns {number[]} seqs of the tool/result nodes replaced this pass.
@@ -57,7 +69,7 @@ let warnedNoSurfaceApi = false
 export function egressLiveToolImages(session, state) {
   const nodes = session?.surface?.nodes
   const hasApi = Array.isArray(nodes) || (nodes !== undefined && typeof nodes[Symbol.iterator] === 'function')
-  if (!hasApi || typeof session.eventAt !== 'function') {
+  if (session === null || session === undefined || !hasApi || typeof session.eventAt !== 'function') {
     maybeWarnNoSurfaceApi()
     state.seen = new Set()
     return []
@@ -66,19 +78,24 @@ export function egressLiveToolImages(session, state) {
 
   const nextSeen = new Set()
   const replaced = []
-  for (const seq of [...nodes]) {
+  // `nodes` is iterable here: hasApi above verified it before the loop.
+  for (const seq of [.../** @type {Iterable<number>} */ (nodes)]) {
     const event = eventAt(seq)
     if (event?.type !== 'tool/result') continue
-    const message = event.data?.message
-    if (message === null || typeof message !== 'object' || !Array.isArray(message.content)) continue
+    const data = event.data
+    const message = data?.message
+    if (data === undefined || data === null || message === null || typeof message !== 'object' || !Array.isArray(message.content)) continue
     if (!message.content.some(isLiveImageBlock)) continue
 
     if (state.seen.has(seq) && state.requestedSinceSeen) {
       const content = message.content.map((block) => (isLiveImageBlock(block)
-        ? Object.freeze({ ...block, offloaded: true })
+        ? Object.freeze({ .../** @type {import('./blocks.js').ContentBlock} */ (block), offloaded: true })
         : block))
-      session.append('tool/result', {
-        ...event.data,
+      // Core Session API: any host exposing eventAt also exposes append
+      // (the degrade guard above checked eventAt).
+      const append = /** @type {NonNullable<SessionEgressSurface['append']>} */ (session.append)
+      append.call(session, 'tool/result', {
+        ...data,
         message: Object.freeze({ ...message, content: Object.freeze(content) }),
       }, {
         surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq },

@@ -10,17 +10,24 @@ import { reconcileTakeover, revertHandover } from '../src/handover.js'
 
 const DEFAULT = 4_194_304
 
+/**
+ * @param {{ routes?: { route: string, overrideRow?: number, inheritedRow?: number }[], mutateImpl?: (ns: string, ops: any[], revision: unknown) => Promise<void> }} [options]
+ */
 function fakeSettings({ routes, mutateImpl } = {}) {
   // routes: [{ route, overrideRow?, inheritedRow? }] — overrideRow undefined
   // means the budget row is absent from the profile patch.
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const providers = {}
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const userProviders = {}
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const baseProviders = {}
   for (const { route, overrideRow, inheritedRow = DEFAULT } of routes ?? []) {
     providers[route] = { requestImagePixelBudget: overrideRow ?? inheritedRow }
     baseProviders[route] = { requestImagePixelBudget: inheritedRow }
     if (overrideRow !== undefined) userProviders[route] = { requestImagePixelBudget: overrideRow }
   }
+  /** @type {any[]} */
   const calls = []
   return {
     calls,
@@ -101,9 +108,13 @@ test('revert: absent service / no matching rows / throwing mutate — warn-only,
 })
 
 test('user-layer fallback: value/base divergence detects an override row when the user projection omits it', async () => {
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const providers = { sz: { requestImagePixelBudget: 1_048_576 }, hh: { requestImagePixelBudget: DEFAULT } }
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const base = { sz: { requestImagePixelBudget: DEFAULT }, hh: { requestImagePixelBudget: DEFAULT } }
+  /** @type {{ calls: any[], describe: () => unknown, mutate: (ns: string, ops: any[], revision: unknown) => Promise<void> }} */
   const settings = {
+    calls: [],
     describe: () => [{ ns: 'llm-pi-ai', revision: 3, value: { providers }, user: {}, base: { providers: base } }],
     mutate: async (ns, ops, revision) => { settings.calls = [{ ns, ops, revision }] },
   }
@@ -115,10 +126,13 @@ test('F1 regression: user-layer-only route (absent from base) is ABSENT — reco
   // Route 'manual' exists only in the user profile patch (added on the
   // Models page); base lacks it. valueRow is the schema-materialized default.
   const DEFAULT2 = 4_194_304
+  /** @type {{ [route: string]: { requestImagePixelBudget?: number } }} */
   const providers = { manual: { requestImagePixelBudget: DEFAULT2 }, sz: { requestImagePixelBudget: DEFAULT2 } }
   const user = { providers: {} }                       // no budget rows anywhere
   const base = { providers: { sz: { requestImagePixelBudget: DEFAULT2 } } }  // manual NOT in base
+  /** @type {any[]} */
   const calls = []
+  /** @type {{ describe: () => unknown, mutate: (ns: string, ops: any[], revision: unknown) => Promise<void> }} */
   const settings = {
     describe: () => [{ ns: 'llm-pi-ai', revision: 5, value: { providers }, user, base: { providers: base.providers } }],
     mutate: async (ns, ops, revision) => { calls.push({ ns, ops, revision }) },

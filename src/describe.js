@@ -28,18 +28,34 @@ const DESCRIBE_MAX_TOKENS = 400
 const DESCRIBE_TIMEOUT_MS = 10_000
 const DESCRIBE_TOTAL_BUDGET_MS = 15_000
 
+/** One successful description with its envelope attribution. */
+/**
+ * @typedef {object} DescribeEntry
+ * @property {string} text
+ * @property {string} provider
+ * @property {string} model
+ */
+
 /**
  * @param {object} deps
- * @param {{ resolveModelInfo?: Function, stream?: Function }} deps.llm - the host llm service.
+ * @param {{ resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<{ inputModalities?: string[] } | null | undefined>, stream(request: { provider: string, model: string, messages: object[], maxTokens: number, signal: AbortSignal }): AsyncIterable<{ type?: string, text?: string }> }} deps.llm - the host llm service.
  * @param {() => { describeConcurrency: number, maxDescribedPerMessage: number, [key: string]: unknown }} deps.configRef
  * @param {number} [deps.timeoutMs] - per-call timeout override (test seam; default {@link DESCRIBE_TIMEOUT_MS}).
  * @param {number} [deps.totalBudgetMs] - batch budget override (test seam; default {@link DESCRIBE_TOTAL_BUDGET_MS}).
- * @returns {{ describeImages(refs: object[], route: {provider: string, model: string} | null, signal?: AbortSignal): Promise<Map<string, {text: string, provider: string, model: string}>> }}
+ * @returns {{ describeImages(refs: import('./blocks.js').ImageAttachmentRef[], route: {provider: string, model: string} | null, signal?: AbortSignal): Promise<Map<string, DescribeEntry>> }}
  */
 export function createDescriber({ llm, configRef, timeoutMs = DESCRIBE_TIMEOUT_MS, totalBudgetMs = DESCRIBE_TOTAL_BUDGET_MS }) {
+  /** @type {Map<string, DescribeEntry>} */
   const cache = new Map()
+  /** @type {Map<string, Promise<DescribeEntry | null>>} */
   const inflight = new Map()
 
+  /**
+   * @param {string} provider
+   * @param {string} model
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<boolean>}
+   */
   async function routeImageCapable(provider, model, signal) {
     try {
       const info = await llm.resolveModelInfo(provider, model, signal)
@@ -57,6 +73,12 @@ export function createDescriber({ llm, configRef, timeoutMs = DESCRIBE_TIMEOUT_M
    * deliberately unref'd by Node and never fires on an otherwise-empty loop,
    * e.g. tests or sparse headless runs). The timer is always cleared and the
    * turn-signal relay always removed in `finally`.
+   */
+  /**
+   * @param {import('./blocks.js').ImageAttachmentRef} ref
+   * @param {{ provider: string, model: string }} route
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<DescribeEntry | null>}
    */
   async function describeOne(ref, route, signal) {
     const controller = new AbortController()
@@ -95,16 +117,21 @@ export function createDescriber({ llm, configRef, timeoutMs = DESCRIBE_TIMEOUT_M
    * in-flight calls too, so the worst-case bound is the budget itself, not
    * budget + per-call timeout); returns only the successful entries.
    *
-   * @param {object[]} refs - unique live image attachment refs, first-appearance order.
+   * @param {import('./blocks.js').ImageAttachmentRef[]} refs - unique live image attachment refs, first-appearance order.
    * @param {{ provider: string, model: string } | null} route - resolved describe route.
    * @param {AbortSignal} [signal] - the claiming turn's cancellation signal.
+   * @returns {Promise<Map<string, DescribeEntry>>}
    */
   async function describeImages(refs, route, signal) {
+    /** @type {Map<string, DescribeEntry>} */
     const results = new Map()
     if (refs.length === 0 || route === null || typeof route?.provider !== 'string' || typeof route?.model !== 'string') {
       return results
     }
     if (!(await routeImageCapable(route.provider, route.model, signal))) return results
+    // Route is non-null from here; the binding keeps the narrowing for the
+    // worker closures below.
+    const resolvedRoute = route
 
     const queue = refs.slice(0, configRef().maxDescribedPerMessage)
     // Batch deadline: ref'd timer (unref'd AbortSignal.timeout never fires on
@@ -134,11 +161,12 @@ export function createDescriber({ llm, configRef, timeoutMs = DESCRIBE_TIMEOUT_M
           if (joined !== null) results.set(index.attachmentId, joined)
           continue
         }
-        const task = describeOne(index, route, composeSignal())
+        const task = describeOne(index, resolvedRoute, composeSignal())
           .then((entry) => {
             if (entry !== null) {
               cache.set(index.attachmentId, entry)
-              if (cache.size > MAX_CACHED_DESCRIPTIONS) cache.delete(cache.keys().next().value)
+              // LRU eviction: the oldest key exists because size exceeds the cap.
+              if (cache.size > MAX_CACHED_DESCRIPTIONS) cache.delete(/** @type {string} */ (cache.keys().next().value))
             }
             return entry
           })

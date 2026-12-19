@@ -13,6 +13,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+/** @param {string} rel */
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8')
 
 const pkg = JSON.parse(read('package.json'))
@@ -83,7 +84,7 @@ test('locale: meta.detail names an existing per-language user doc (plugin-page d
     assert.equal(typeof detail, 'string')
     assert.match(detail, /\.(md|markdown)$/)
     assert.ok(!detail.includes('\\') && !detail.includes(':'))
-    assert.ok(detail.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'))
+    assert.ok(detail.split('/').every(/** @param {string} segment */ (segment) => segment !== '' && segment !== '.' && segment !== '..'))
     assert.ok(existsSync(path.join(root, detail)), `${detail} exists`)
   }
 })

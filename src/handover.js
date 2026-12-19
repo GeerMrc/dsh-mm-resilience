@@ -30,12 +30,43 @@ const LLM_NS = 'llm-pi-ai'
 /** Official llm-pi-ai DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET (2048×2048). */
 const OFFICIAL_DEFAULT_PIXELS = 4_194_304
 
+/**
+ * @param {string} message
+ */
 const warn = (message) => console.warn(`[mm-resilience] ${message}`)
+
+/** A settings mutate op on a provider route's pixel-budget row. */
+/**
+ * @typedef {object} SettingsOp
+ * @property {string} op
+ * @property {string[]} path
+ * @property {number} [value]
+ */
+
+/** The host settings service surface the takeover/handover paths consume. */
+/**
+ * @typedef {object} SettingsService
+ * @property {() => unknown} describe
+ * @property {(ns: string, ops: SettingsOp[], revision: unknown) => unknown} mutate
+ */
+
+/** One llm-pi-ai settings descriptor as projected by describe(). */
+/**
+ * @typedef {object} SettingsDescriptor
+ * @property {string} [ns]
+ * @property {unknown} [revision]
+ * @property {{ providers?: { [route: string]: { requestImagePixelBudget?: number } | null } | null }} [value]
+ * @property {{ providers?: { [route: string]: { requestImagePixelBudget?: number } | null } | null }} [user]
+ * @property {{ providers?: { [route: string]: { requestImagePixelBudget?: number } | null } | null }} [base]
+ */
 
 /**
  * One route row's override state: the profile-patch value when a row exists
  * (user layer, with a value/base divergence fallback for projections that
  * omit it), else undefined.
+ *
+ * @param {SettingsDescriptor} descriptor
+ * @returns {{ route: string, overrideRow: number | undefined }[]}
  */
 function routeRows(descriptor) {
   const providers = descriptor?.value?.providers
@@ -58,6 +89,10 @@ function routeRows(descriptor) {
   })
 }
 
+/**
+ * @param {SettingsService} settings
+ * @returns {SettingsDescriptor | undefined}
+ */
 function descriptorOf(settings) {
   const described = settings.describe()
   return Array.isArray(described)
@@ -69,8 +104,9 @@ function descriptorOf(settings) {
  * Fill absent budget rows with the effective budget (takeover backstop for
  * re-enable after a revert, and for routes added after the last save).
  *
- * @param {object | undefined} settings - the host settings service (ctx.get).
+ * @param {SettingsService | undefined} settings - the host settings service (ctx.get).
  * @param {number} effectivePixels - the plugin's effective pixel budget.
+ * @returns {Promise<unknown> | undefined}
  */
 export function reconcileTakeover(settings, effectivePixels) {
   if (settings === undefined || effectivePixels === OFFICIAL_DEFAULT_PIXELS) return
@@ -78,7 +114,7 @@ export function reconcileTakeover(settings, effectivePixels) {
   try {
     descriptor = descriptorOf(settings)
   } catch (error) {
-    warn(`takeover reconcile skipped: ${error?.message ?? error}`)
+    warn(`takeover reconcile skipped: ${error instanceof Error ? error.message : error}`)
     return
   }
   if (descriptor === undefined) return
@@ -90,9 +126,9 @@ export function reconcileTakeover(settings, effectivePixels) {
   // wrap an argument expression that throws before it is invoked.
   try {
     return Promise.resolve(settings.mutate(LLM_NS, ops, descriptor.revision))
-      .catch((error) => warn(`takeover reconcile write failed: ${error?.message ?? error}`))
+      .catch((error) => warn(`takeover reconcile write failed: ${error instanceof Error ? error.message : error}`))
   } catch (error) {
-    warn(`takeover reconcile write failed: ${error?.message ?? error}`)
+    warn(`takeover reconcile write failed: ${error instanceof Error ? error.message : error}`)
     return Promise.resolve()
   }
 }
@@ -101,8 +137,9 @@ export function reconcileTakeover(settings, effectivePixels) {
  * Unset budget rows that still carry the plugin's effective value (handover
  * on disable). Divergent manual rows survive; absent rows are untouched.
  *
- * @param {object | undefined} settings - the host settings service (ctx.get).
+ * @param {SettingsService | undefined} settings - the host settings service (ctx.get).
  * @param {number} effectivePixels - the plugin's effective pixel budget.
+ * @returns {Promise<unknown> | undefined}
  */
 export function revertHandover(settings, effectivePixels) {
   if (settings === undefined) return
@@ -110,7 +147,7 @@ export function revertHandover(settings, effectivePixels) {
   try {
     descriptor = descriptorOf(settings)
   } catch (error) {
-    warn(`handover revert skipped: ${error?.message ?? error}`)
+    warn(`handover revert skipped: ${error instanceof Error ? error.message : error}`)
     return
   }
   if (descriptor === undefined) return
@@ -122,9 +159,9 @@ export function revertHandover(settings, effectivePixels) {
   // wrap an argument expression that throws before it is invoked.
   try {
     return Promise.resolve(settings.mutate(LLM_NS, ops, descriptor.revision))
-      .catch((error) => warn(`handover revert write failed: ${error?.message ?? error}`))
+      .catch((error) => warn(`handover revert write failed: ${error instanceof Error ? error.message : error}`))
   } catch (error) {
-    warn(`handover revert write failed: ${error?.message ?? error}`)
+    warn(`handover revert write failed: ${error instanceof Error ? error.message : error}`)
     return Promise.resolve()
   }
 }

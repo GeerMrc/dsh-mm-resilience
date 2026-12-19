@@ -16,18 +16,29 @@ import assert from 'node:assert/strict'
 import { apply } from '../src/index.js'
 import { createEgressState, egressLiveToolImages } from '../src/egress.js'
 
+/**
+ * @param {string} attachmentId
+ * @param {{ [key: string]: unknown }} [extra]
+ */
 const ref = (attachmentId, extra = {}) => ({
   attachmentId, mediaType: 'image/png', width: 800, height: 600, bytes: 12345, ...extra,
 })
 
 /** Fake llm service: image-capable, describe returns a fixed text. */
+/**
+ * @param {{ capable?: boolean, text?: string }} [options]
+ */
 function fakeLlm({ capable = true, text = '一张截图：包含按钮与报错文案' } = {}) {
+  /** @type {any[]} */
   const streams = []
   return {
     streams,
     async resolveModelInfo() {
       return { inputModalities: capable ? ['text', 'image'] : ['text'] }
     },
+    /**
+     * @param {any} options
+     */
     async *stream(options) {
       streams.push(options)
       yield { type: 'text-delta', index: 0, text }
@@ -41,32 +52,48 @@ function fakeLlm({ capable = true, text = '一张截图：包含按钮与报错�
  * surfaceOp append/replace validation (single current node, earlier seqs,
  * tool/result content-only rewrite, sourceEventSeqs completeness), and
  * deriveMessages() folding appends + replaces with offloaded marks carried
- * in persisted content.
+ * in persisted content. The event log is open fixture JSON (`any`).
  */
 class HarnessSession {
   constructor() {
+    /** @type {any[]} */
     this.log = []
+    /** @type {{ nodes: number[] }} */
     this.surface = { nodes: [] }
   }
 
+  /**
+   * @param {number} seq
+   */
   eventAt(seq) {
     return this.log[seq]
   }
 
+  /**
+   * @param {string} type
+   * @param {any} data
+   * @param {{ surfaceOp?: 'append' | { op: 'replace', startSeq: number, endSeq: number }, sourceEventSeqs?: number[] }} [options]
+   */
   append(type, data, options) {
     const seq = this.log.length
     const event = { type, seq, time: Date.now(), data, ...(options ?? {}) }
     this.#validate(event, options)
     this.log.push(event)
     if (event.type === 'tool/result' || event.type === 'user/message' || event.type === 'assistant/message' || event.type === 'system/message') {
-      if (options?.surfaceOp?.op === 'replace') {
-        this.surface.nodes = this.surface.nodes.filter((n) => n !== options.surfaceOp.startSeq)
+      const surfaceOp = options?.surfaceOp
+      if (typeof surfaceOp === 'object' && surfaceOp.op === 'replace') {
+        const startSeq = surfaceOp.startSeq
+        this.surface.nodes = this.surface.nodes.filter((n) => n !== startSeq)
       }
       this.surface.nodes.push(seq)
     }
     return event
   }
 
+  /**
+   * @param {any} event
+   * @param {{ surfaceOp?: 'append' | { op: 'replace', startSeq: number, endSeq: number }, sourceEventSeqs?: number[] }} [options]
+   */
   #validate(event, options) {
     if (event.type !== 'tool/result' && event.type !== 'user/message') return
     const op = options?.surfaceOp
@@ -78,10 +105,13 @@ class HarnessSession {
     const original = this.log[startSeq]
     assert.equal(original.type, event.type, 'replace keeps the event type')
     if (event.type === 'tool/result') {
+      /**
+       * @param {any} e
+       */
       const rest = (e) => ({ ...e.data, message: { ...e.data.message, content: null } })
       assert.deepEqual(rest(event), rest(original), 'tool/result replace may change only content')
     }
-    const refs = options.sourceEventSeqs
+    const refs = options?.sourceEventSeqs
     assert.ok(Array.isArray(refs) && refs.includes(startSeq), 'sourceEventSeqs cites the shadowed node')
   }
 
@@ -97,7 +127,10 @@ class HarnessSession {
   /** Request projection per content.ts semantics: offloaded:true image blocks
    * become placeholder text; live blocks serialize as image bytes. */
   projectRequest() {
-    const blocksOf = (message) => message.content.flatMap((block) => {
+    /**
+     * @param {any} message
+     */
+    const blocksOf = (message) => message.content.flatMap(/** @param {any} block */ (block) => {
       if (block.type !== 'image') return [block]
       if (block.offloaded === true) return [{ type: 'text', text: `[image omitted … ${block.attachment.attachmentId}]` }]
       return [block]
@@ -106,16 +139,30 @@ class HarnessSession {
   }
 
   liveImageBlocks() {
-    return this.projectRequest().flatMap((m) => m.content).filter((b) => b.type === 'image')
+    return this.projectRequest().flatMap(/** @param {any} m */ (m) => m.content).filter(/** @param {any} b */ (b) => b.type === 'image')
   }
 }
 
+/**
+ * @param {ReturnType<typeof fakeLlm>} llm
+ * @param {{ [key: string]: unknown }} [config]
+ * @returns {Map<string, (...args: any[]) => any>}
+ */
 function makePlugin(llm, config = {}) {
+  /** @type {Map<string, (...args: any[]) => any>} */
   const listeners = new Map()
+  /** @type {import('../src/tool.js').HostContext} */
   const ctx = {
     llm,
+    /**
+     * @param {string} name
+     * @param {(...args: any[]) => any} fn
+     */
     on: (name, fn) => listeners.set(name, fn),
     get: () => undefined,
+    /**
+     * @param {() => any} fn
+     */
     effect: (fn) => {
       const dispose = fn()
       return () => (typeof dispose === 'function' ? dispose() : undefined)
@@ -127,8 +174,14 @@ function makePlugin(llm, config = {}) {
 }
 
 /** Drive one pre-step exactly like agent.ts: waterfall → append → derive. */
+/**
+ * @param {HarnessSession} session
+ * @param {Map<string, (...args: any[]) => any>} listeners
+ * @param {{ messages?: any[], modelSelection?: { provider: string, model: string } }} [options]
+ */
 async function runStep(session, listeners, { messages, modelSelection = { provider: 'sz', model: 'vl' } } = {}) {
   const listener = listeners.get('agent/pre-step')
+  assert.ok(listener, 'pre-step listener registered')
   const claimed = messages
   const decision = await listener(
     { agent: { session }, messages: claimed, turn: 1, step: 1, signal: new AbortController().signal, modelSelection },
@@ -152,12 +205,12 @@ test('A. paste → very first request carries zero image bytes; native bubble + 
   })
   assert.equal(session.liveImageBlocks().length, 0, 'no live image block reaches the request')
   // User message: native shape — platform placeholder in-request, no plugin text.
-  const userTexts = request[0].content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')
+  const userTexts = request[0].content.filter(/** @param {any} b */ (b) => b.type === 'text').map(/** @param {any} b */ (b) => b.text).join('\n')
   assert.match(userTexts, /image omitted … sha256:a1/, 'platform placeholder for the offloaded block')
   assert.equal(userTexts.includes('机器解析'), false, 'no plugin text in the user bubble')
   const persisted = session.log[0].data.content
-  assert.equal(persisted.filter((b) => b.type === 'image').length, 1)
-  assert.equal(persisted.find((b) => b.type === 'image').offloaded, true)
+  assert.equal(persisted.filter(/** @param {any} b */ (b) => b.type === 'image').length, 1)
+  assert.equal(persisted.find(/** @param {any} b */ (b) => b.type === 'image').offloaded, true)
   // Archive row: separate durable context message (official injection class).
   const archive = session.log[1]
   assert.equal(archive.type, 'user/message')
@@ -224,9 +277,9 @@ test('D. mm_view_image result egress: next pre-step replaces, idempotent, reques
     messages: [{ id: 'm2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '继续' }] }],
   })
   assert.equal(session.liveImageBlocks().length, 1, 'request A rides the re-view pixels')
-  const requestATool = requestA.find((m) => m.role === 'tool')
-  assert.equal(requestATool.content.find((b) => b.type === 'image').offloaded, undefined)
-  assert.equal(session.log.filter((e) => e.surfaceOp?.op === 'replace').length, 0)
+  const requestATool = requestA.find(/** @param {any} m */ (m) => m.role === 'tool')
+  assert.equal(requestATool.content.find(/** @param {any} b */ (b) => b.type === 'image').offloaded, undefined)
+  assert.equal(session.log.filter(/** @param {any} e */ (e) => e.surfaceOp?.op === 'replace').length, 0)
 
   // Step B: the fence clears it — request B carries zero image bytes.
   await runStep(session, listeners, { messages: [{ id: 'm3', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '再继续' }] }] })
@@ -292,6 +345,6 @@ test('F. plugin-disabled replay: the log derives without the plugin; no custom e
   // intact, and the replace-shadowed original leaves the replacement current.
   const derived = session.deriveMessages()
   assert.equal(derived.length, 3, 'user message + archive row + replacement tool result (original shadowed)')
-  assert.equal(derived[0].content.find((b) => b.type === 'image').offloaded, true)
-  assert.equal(derived[2].content.find((b) => b.type === 'image').offloaded, true, 'replacement carries the persisted mark')
+  assert.equal(derived[0].content.find(/** @param {any} b */ (b) => b.type === 'image').offloaded, true)
+  assert.equal(derived[2].content.find(/** @param {any} b */ (b) => b.type === 'image').offloaded, true, 'replacement carries the persisted mark')
 })
