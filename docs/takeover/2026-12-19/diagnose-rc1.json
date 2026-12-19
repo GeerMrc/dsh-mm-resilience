@@ -1,0 +1,100 @@
+[
+  {
+    "id": "compat",
+    "severity": "P1",
+    "title": "peerDependencies without matching devDependencies",
+    "evidence": "@deepseek-ai/cordis, @deepseek-ai/dsh-llm — the contract wants every peer mirrored in devDependencies so typecheck runs against it",
+    "fix": "add each peer to devDependencies at a version inside its range"
+  },
+  {
+    "id": "migration",
+    "severity": "P1",
+    "title": "removed or renamed host API still referenced: 1",
+    "evidence": "two-argument ctx.tools.register(x, { … }) at src/index.js:53 — on the 0.3.0 line these either throw at activation or drop behavior silently (the two-argument register ignores its options object, so gating written that way is gone while activation continues)",
+    "fix": "rework each site against the current tool/session API of the target line (the host-upgrade runbook, references/host-upgrade.md, walks the forms); the upgrade-guide index of the host repo names the release that changed each one"
+  },
+  {
+    "id": "compat",
+    "severity": "P2",
+    "title": "devDependencies pin the dsh family below the host version",
+    "evidence": "@deepseek-ai/dsh-client-store@0.1.2-alpha.2 < 0.3.0-rc.1; @deepseek-ai/dsh-client-ui-primitives@0.2.2-rc.5 < 0.3.0-rc.1; @deepseek-ai/dsh-client-ui-settings@0.2.2-rc.5 < 0.3.0-rc.1 — typecheck then validates against an older host than users run",
+    "fix": "bump the devDependencies to 0.3.0-rc.1 (or the version the takeover targets) and re-run typecheck"
+  },
+  {
+    "id": "compat",
+    "severity": "P2",
+    "title": "dsh-client-* devDependencies are version-mixed",
+    "evidence": "0.1.2-alpha.2 vs 0.2.2-rc.5",
+    "fix": "the client family releases together; a mix usually means a stale pin survived an upgrade — align them and re-run typecheck:client"
+  },
+  {
+    "id": "engineering",
+    "severity": "P2",
+    "title": "client half ships as written and NO standard script exists",
+    "evidence": "client/ exists but package.json lacks script build:client, script typecheck:client; client/index.js is in the tree as written, so nothing needs to build it",
+    "fix": "confirm by hand that the raw client is type-checked somewhere (a client tsconfig inside typecheck, or tsc --checkJs); adding typecheck:client lets the grafted CI run it by name; a pure-JS repo finds the two-route minimal check story (TS-ify gradually, or stay JS with checkJs) in legacy-audit §2"
+  },
+  {
+    "id": "engineering",
+    "severity": "P2",
+    "title": "pretest compiles a dependency's internal sources",
+    "evidence": "tsc node_modules/@deepseek-ai/dsh-client-ui-primitives/src/settings-form/form-model.ts --outDir .compiled --module es2022 --target es2022 --moduleResolution bundler --skipLibCheck",
+    "fix": "the test then depends on node_modules/**/src surviving an upstream change — vendor the file or drop the step"
+  },
+  {
+    "id": "git",
+    "severity": "P2",
+    "title": "build artifacts or dependencies are tracked",
+    "evidence": "2 file(s), e.g. dsh-mm-resilience-0.0.1.tgz, dsh-mm-resilience-0.0.2.tgz",
+    "fix": "git rm -r --cached <path>, add them to .gitignore (template: templates/repo/.gitignore)"
+  },
+  {
+    "id": "quality",
+    "severity": "P3",
+    "title": "empty catch block: 1",
+    "evidence": "src/tool.js:105",
+    "fix": "a swallowed error reads as success downstream — name the error and why it is safe to ignore, or handle it"
+  },
+  {
+    "id": "docs",
+    "severity": "review",
+    "title": "documentation language sets are asymmetric against locale",
+    "evidence": "README* languages [zh] vs locale [en, zh] — uncovered: en",
+    "fix": "deliberate partial docs → record it in the project profile and mark the finding 已核实 in the takeover report; otherwise add the missing tagged README / plugin-page / locale json — tests/package-meta.spec.ts asserts the same sets once the repo bootstraps tests"
+  },
+  {
+    "id": "docs",
+    "severity": "review",
+    "title": "locale copy reconciliation checklist (2 languages) — accuracy is a human call",
+    "evidence": "en: \"dsh-mm-resilience\" / \"Every image is parsed once when it first\"; zh: \"dsh-mm-resilience\" / \"每张图片仅首次入会时解析一次并归档，此后所有请求不再重发图片字节，从根源避免多模\" — against config fields [maxImagePixels, maxDescribedPerMessage, describeConcurrency] and scripts [test, pretest]; the feature-status table (takeover template ③) holds the full judged-evidence set",
+    "fix": "half-mechanical by design: judge each locale claim against the repo's real capability signals (takeover-review phase 4 README/docs 对账行), then correct the copy or the feature"
+  },
+  {
+    "id": "entry",
+    "severity": "review",
+    "title": "entry exports no name: src/index.js",
+    "evidence": "the contract lists `name` among the function-form exports, but a bundle row carries the identity too — repos shipping no name export are known to run in production; confirm which form this repo means",
+    "fix": "add an `export const name =` carrying the package name, or move to the object/class form with a default export"
+  },
+  {
+    "id": "entry",
+    "severity": "review",
+    "title": "the shipped entry is unbuilt source: src/index.js",
+    "evidence": "exports[\".\"] points into src/ — the package ships source; legal, but record it in the project profile",
+    "fix": "decide deliberately: build to lib/ or keep the raw-source form with its trade-offs"
+  },
+  {
+    "id": "injection",
+    "severity": "review",
+    "title": "agent/pre-step handler found — confirm none writes into the user message",
+    "evidence": "src/index.js:65",
+    "fix": "bubble pollution cannot be told apart from a correct handler by grep: a handler must append a SEPARATE notice message, never edit user content (ui-patterns §3)"
+  },
+  {
+    "id": "migration",
+    "severity": "review",
+    "title": "no engines.dsh declaration — admission then falls back to peer matching",
+    "evidence": "from the 0.3.0 line on, an explicit engines.dsh is the recommended declaration: it decides host admission alone and keeps the subtle prerelease-participation rules out of the peer face",
+    "fix": "declare engines.dsh alongside the peers (the template ships the double declaration); for a same-line takeover this row is informational — record the ruling in the gap report"
+  }
+]

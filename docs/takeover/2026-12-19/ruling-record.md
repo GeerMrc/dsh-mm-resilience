@@ -1,0 +1,39 @@
+# 裁定记录（阶段 6 · 用户裁定）— dsh-mm-resilience 接管 2026-12-19
+
+- 对象仓 / 裁定日：`/Volumes/IPFSJK/Zcode/dsh-mm-resilience` / 2026-12-19
+- 审核会话标识：执行 T-A1–T-A5（接管编排会话 + 各独立 subagent）；交叉验证 T-A6（独立 subagent，全新上下文，结论「通过」+ 清单外 F1–F5）
+- 输入报告：`docs/takeover/2026-12-19/takeover-report.md`（⑥；待裁定项 11 条 + 交叉验证归并 F1–F5）
+
+## 已裁项（真实用户批准在档）
+
+| # | 项 | 结论 | 依据 |
+| --- | --- | --- | --- |
+| 0a | 目标宿主三选（跨线态必裁） | **A 适配 0.3 线** | 2026-12-19 执行计划批准（AskUserQuestion 实答 + ExitPlanMode 批复） |
+| 0b | 本批范围与版本位 | **适配+标准化治理，patch 0.0.4**；功能增强列新能力段另批走 SPEC 门 | 同上 |
+| 0c | 版本号 0.0.4 判据 | versioning §1b 行：「纯声明/依赖面 + 机械性产品代码迁移」= patch；插件 0.0.4 与宿主 0.3.x **无 major.minor 撞号**（0.0 ≠ 0.3，第 9 项软项声明义务自然满足）；0.0.4 在本仓 CHANGELOG/git 史零占用（T-A6 干净面） | 计划批准 + §1b 判据表 |
+
+## 待追认项（AskUserQuestion 未获答复——按 SKILL 纪律「默认建议获批 = 默认起草待追认，不构成逐项裁定」执行；**T-B6 发布门用户终审时合并提请逐项追认**，追认前一切不可逆动作锁定）
+
+| # | 裁定项 | 选项 A | 选项 B | 状态 | 依据 / 备注 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | CG-12 source kind 改名 | 随适配 PR 改名 `mm-resilience-image-archive`（R8：历史日志两族 kind 并存，渲染均折叠行无破损；CHANGELOG 记迁移） | ADR 记录有意偏离 | **A（待追认）** | 正本前缀纪律 <插件id>-；改名越晚扩散面越大 |
+| 2 | CG-16 host 中文文案三簇 | 记录接受+披露（①同官方工具中文描述同态；②注入时定语；③机制不可后补） | 逐簇 locale 化（③不可后补、①宿主无 locale 解析——部分机制不成立，需 SPEC） | **A=记录接受（待追认）** | ② locale 切 prompt 增强已列新能力段 |
+| 3 | CG-09 tgz 出库 + F2 死钉出清 | `git rm --cached` 两 tarball + `.gitignore` 加 `*.tgz`；**dsh-client-store 死钉移除**（F2：全仓零消费、拖 react18/zustand 入 dev lockfile） | 维持现状 | **A（待追认）** | legacy-audit git 健康面口径；F2 修正 CG-07 修法为出清 |
+| 4 | CG-06 pretest 修法 | 改路径 `src/client/settings-form/form-model.ts` 与 devDep 升级同 PR | vendor 仓内副本 | **A（待追认）** | 保留真模型复现台对 0.3 线对账价值 |
+| 5 | CG-11 ci.yml 补装 | install --frozen-lockfile → typecheck → test；node 22 | 不装 | **A（待追认）** | 适配期回归门；与 release.yml 无双管线冲突 |
+| 6 | release-preflight 补装 | 复制模板 scripts/release-preflight.mjs + 接进 release.yml tarball 白名单步 | 不补 | **A（待追认）** | 低成本机械门；既有门序人工审计已合规 |
+| 7 | 契约测试形态 | node:test 剥壳（模板契约断言剥为 node:test 用例并入现有套件） | vitest 双套 / 不补装 | **A（待追认）** | 仓已有 83 用例 node:test 栈 + contract.test.js 已锁 locale meta 面 |
+| 8 | CG-14/15+F4 文档事实修正 | README 版本纪律段/CHANGELOG 头部/阶段指针/「0.0.1 未发布」标题随批修正 | 挂账 | **A（待追认）** | P3 小修；功能声明失真 0 项不动 |
+| 9 | CG-10+F1 空 catch 补名 | 4 处（tool.js:105、tool.js:59、describe.js:48、client/index.js:141）补 err 名+理由 | 挂账 | **A（待追认）** | DSH「空 catch names the error」纪律 |
+| 10 | CG-04/05 peer 下界 | 保留双线 `>=0.2.0-rc.1 <0.4.0` + engines.dsh 同 range 双声明 | 抬 0.3 下界 | **A=保留双线（待追认）** | 与 0a 预裁口径、R2 双形态修法一致 |
+| 11 | CG-13 name export 补齐 | `export const name = 'dsh-mm-resilience'`（一行） | ADR 偏离 | **A（待追认）** | plugin-contract §1 function 形态 named 集含 name |
+| 12 | F5 挂载 console.info | watchlist 观察项（不随批） | 随批降噪 | **A=watchlist（待追认）** | 生产日志面，非破损 |
+| 13 | F3 `node --loader` 弃用面 | 随 CG-08 typecheck 落地同批评估迁移 `--import` 形态（若 node:test 兼容） | 挂账 | **A（待追认）** | v22 实跑 ExperimentalWarning，非阻断 |
+
+- **只读纪律解除白名单**（据 0a/0b 已裁 + 上表待追认默认值；追认翻项时白名单随之修订）：`src/**`（register 迁移/kind 改名/空 catch/name export/listBundles fallback）、`client/index.js`、`package.json`（peer/engines/devDeps/scripts/pretest）、`pnpm-lock.yaml`、`tests/**`（契约剥壳+断言更新）、`tsconfig.json`（新建，checkJs）、`.github/workflows/`（ci.yml 新增、release.yml 接 preflight）、`scripts/release-preflight.mjs`（新增）、`.gitignore`（*.tgz）、git 索引（两 tgz 出库）、`README.md`、`CHANGELOG.md`（裁定补记行 + 0.0.4 条目）、`docs/plugin-page.{zh,en}.md`（兼容句）。未列路径仍只读。
+- **白名单伴生追加行**（takeover-review 阶段 6 口径——小伴生改动注明因果与所涉路径）：D3 执行中发现 F2「dsh-client-store 全仓零消费」的 grep 面未覆盖 pretest 传递链（官方 form-model 两线均以值导入其 `createSnapshotStore`，移除死钉后 pretest TS2307 红）。伴生改动：`tests/stubs/dsh-client-store.d.ts` + `tests/stubs/dsh-client-store.js` 新增（ambient 声明 + loader 前置重定向，sync-flush 语义按官方源锚移植）+ `tests/stub-css-loader.mjs` 重定向段——路径在 `tests/**` 白名单内，因果与官方源锚记录于 tb-exec-log.md ## D3 节，待 R2 审核确认。
+- **观察项**（非阻断，R2 评估）：devDep cordis 保持 4.1.0 现值副本时，0.3.0-rc.1 client 两包 peer `cordis@~4.2.0` 报 unmet warning——是否对齐 4.2.0（类型面）由 R2 给结论。
+- 豁免 revoke 计划：不适用（0a = A 适配案，无豁免通道使用）。
+- 维持现状/挂账项回写：无（全部按默认起草待追认执行；#12 F5 为 watchlist）。
+- 挂账项处置：F5 → watchlist（触发：下次 client 改版或用户令）；责任方=仓维护者，回看节点=T-B7 复盘。
+- 整改终态达成：`<!-- 待 T-B5 回填：日期 + 四步证据 -->`

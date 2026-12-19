@@ -180,3 +180,21 @@ name export: dsh-mm-resilience
 
 - 技术债：无新增。R8 两族 kind 并存（历史会话行 `mm-image-archive` vs 新行 `mm-resilience-image-archive`）为裁定 1 已知后果：渲染面均折叠行、未知 kind fall through，无功能破损；CHANGELOG 迁移说明按裁定归 D10 条目。
 - 沙箱双 profile 冒烟与 R8 历史会话回放渲染验证归 D9。
+
+## D5 — typecheck 落地（路 B checkJs）+ F3 loader 迁移
+
+**执行轨迹注记**：执行 Agent 因模型使用限额在中断点停机（自述「处理最后两文件」）；已完成 src/ 全量 + client/index.js + host-globals.d.ts + 8 个测试文件标注，剩 repro-form-model.test.js（零标注）、client.test.js（部分）、integration.test.js（2 处联合类型）由编排会话按同一标注风格补完。角色隔离补偿：本任务的独立性由 R2 审核门（全新上下文审 D3–D8 全部提交）承接，执行/审核仍不同上下文。
+
+### 改动面
+- `tsconfig.json` 新建：allowJs+checkJs+noEmit+strict+target/lib es2023+module/moduleResolution nodenext+skipLibCheck+types:["node"]，include src/client/tests。
+- `client/host-globals.d.ts` 新增：classic-script client 的宿主环境 ambient 面。
+- devDeps 补 `@types/node ^22.20.8`；scripts 增 `typecheck: tsc --noEmit`。
+- src/ 八文件 + client/index.js + 测试十文件：隐式 any 导出/参数逐个 JSDoc 标注（`@type`/`@param`/inline arrow JSDoc），fixture 面按 D5 风格用 any[]/any（mock 对象），无 @ts-expect-error、无 strict 降级。
+- **TS5112 修复**：tsconfig 在场后 pretest 的命令行文件式 tsc 报错——按错误提示加 `--ignoreConfig`（TS7 官方旗标）。
+- **F3 迁移落地**：`--loader` → `--import` 双文件形态（`stub-css-loader.mjs` 改为 register 入口 + 新 `stub-css-hooks.mjs` 承载 resolve 钩子，策略逐字保留）；scripts.test 同步 `node --import ...`。
+
+### 证据
+- 首跑红项：86（repro 66 / client 18 / integration 2）→ 终态 **0**，`pnpm typecheck` exit 0。
+- `pnpm test`：**99/99**（`# tests 99 / # pass 99 / # fail 0`）。
+- ExperimentalWarning：迁移前 2 条/run → 迁移后 **0**（grep -ic experimental = 0）。
+- 中断现场保全：中断时工作树 20 文件 M + 2 新文件未提交；补完与修复后单笔提交。
