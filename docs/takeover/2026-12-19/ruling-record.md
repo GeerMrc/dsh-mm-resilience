@@ -80,3 +80,5 @@
 原「生产首装随 D10 发布后」的偏离记录就此作废，回归 host-upgrade §6 步 4 正序。
 
 **约束如实披露**：`desktop` profile 受 Electron 独管（CLI `--profile desktop` 专属报错，M16 在档）——路径 A 的桌面客户端安装须经 GUI Plugin Manager（本地包支持面待实测）或以自定义 profile + web UI 同栈实测替代（本插件 client platform='web'，web 栈与桌面内嵌同源）；用户日常 desktop profile 的 0.0.4 转正可在发布后经 GUI 装 npm 正式版。
+
+> **2026-12-19 追认落定（用户实答）**：用户回复「追认」——**13 项待追认全部追认**（#1–#13 状态翻「已追认」，各行的默认执行即为终态）。同批输入：E2E 实测门双路（A 手动 + B 自动）；多模态模型「SZ Qwen3.8-27B-FP8 或 HH Qwen3.8-27B-FP8 均可（key 当前配置桌面客户端可用）」；**生产配置端测试验证后清理掉**（测试 profile 与一切生产侧测试痕迹用毕即删）。发布链解锁条件更新为：**E2E 门（A/B 至少一路绿，目标双路）+ 清理完成** → 推 main → tag。
