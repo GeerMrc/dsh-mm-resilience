@@ -53,4 +53,5 @@
 - 分支 fix/host-0.3-adaptation：13 提交（b143ae4…806dda5），R1/R2/D10b 三独立审核门全过，整改终态门四步达成。
 - 测试 83 → 104（净增 21），typecheck 0→绿，ExperimentalWarning 清零，初筛 14→9（新 P0/P1/P2 = 0）。
 - 沙箱三线（0.3.0-rc.1 / 0.3.0-rc.4 / 0.2.2-rc.5）准入+激活+行挂载全绿；家目录泄漏已清理复原。
-- **发布链锁定中**：待用户终审（裁定追认 + 发布批准）——见 ruling-record D10c 问询记录。
+- ~~发布链锁定中~~ → **发布完成（2026-12-19）**：追认 13 项 + E2E 门全绿 + 清场后解锁——main fast-forward 至 76affc7（21 笔），tag v0.0.4 @f091677，OIDC 自动发布成功，三验全绿（npm 0.0.4 在档 / shasum 一致 / GitHub Release 在档）+ CI 首跑绿；发布记录见 tb-exec-log「发布链执行与三验」节（06249fb）。
+- 收尾余项：桌面 profile 0.0.3→0.0.4 转正（GUI Plugin Manager，用户操作）+ 转正后 T8 旧会话回放观察。
