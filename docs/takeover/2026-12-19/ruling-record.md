@@ -68,3 +68,15 @@
 3. `git push origin v0.0.4` → release.yml OIDC 自动发布（test → pack → preflight 白名单门 → GitHub Release → npm publish）
 4. 三验：`npm view dsh-mm-resilience versions --registry https://registry.npmjs.org` 出 0.0.4 ／ `dist.shasum` 与本地 tarball 一致 ／ GitHub Release 在档
 5. 生产首装 0.0.4（`<dsh> plugin --profile <目标> add dsh-mm-resilience`）+ GUI 面逐项验证（插件页详情非 README 回退／设置卡渲染保存恢复／开关对称／历史会话两族 kind 并存渲染）
+
+---
+
+## E2E 实测门（2026-12-19 用户裁定新增——发布前置门）
+
+**用户原话要旨**：发布前先本地包真机实测——路径 A「安装到宿主桌面客户端，用户做多模态实测，发 session 日志审核」/ 路径 B「基于生产配置+用户指定多模态模型，编排侧 web 测试端口实测」；可另给人工测试清单回收结果审核。
+
+**门序修正**（覆盖「发布链解锁后的执行序列」的时序——命令序列本身不变）：
+追认 13 项 → **E2E 实测门**（A/B 至少一路绿）→ 推 main → tag v0.0.4 → OIDC → 三验 → 生产转正。
+原「生产首装随 D10 发布后」的偏离记录就此作废，回归 host-upgrade §6 步 4 正序。
+
+**约束如实披露**：`desktop` profile 受 Electron 独管（CLI `--profile desktop` 专属报错，M16 在档）——路径 A 的桌面客户端安装须经 GUI Plugin Manager（本地包支持面待实测）或以自定义 profile + web UI 同栈实测替代（本插件 client platform='web'，web 栈与桌面内嵌同源）；用户日常 desktop profile 的 0.0.4 转正可在发布后经 GUI 装 npm 正式版。
