@@ -4,6 +4,20 @@
 
 本插件遵循版本纪律：升版须四方一致（本地仓 = GitHub 远端 = tag = npm）并过 release preflight 门；发布走 tag 触发的 OIDC 自动发布（v0.0.3 起全链路无手动介入）。日期为本地时区。
 
+## 0.0.4（2026-12-19）
+
+### DSH 0.3 线跨线适配 + 接管标准化治理（定夺/适配批）
+
+- 现象：DSH 宿主线升至 0.3.0-rc.x，插件 peer 上界 `<0.3.0` 为显式区间封顶（0.3.0 stable 发布当日即拒装，形态 B）；且 0.3 线两处激活面断代未被 upgrade-guide 完全覆盖
+- 定夺：接管裁定 **A 适配 0.3 线**——engines.dsh 与 peer 双声明同笔 `>=0.2.0-rc.1 <0.4.0`（**下界保留，双线兼容承诺不变，无弃线**；上界扩域覆盖 0.3.x 全线）；本批 = 适配 + 标准化治理（versioning §1b：纯声明面 + 机械迁移 = patch）
+- 实现（八笔整改提交 b143ae4…aabf5c2，全档 docs/takeover/2026-12-19/）：
+  - **register 双参静默失效（四要素）**：现象——`ctx.tools.register(def, { when })` 第二参在 0.3 线被静默忽略，`mm_view_image` 对非多模态路由也注册（门控丢失、加载照常，比崩溃更隐蔽）；根因——tool-registry-roots（v0.2.3-alpha.2）改单参签名；修复——迁移 AgentToolRegistry 四挂点（agent/created、session/event、agent-preset/selected、加载全量）+ 0.2 线 feature-detect 回退；预防——非多模态路由负面用例入 tool.test.js（97 用例时点）
+  - **listBundles arity 断代（四要素，guide 未声明项）**：现象——`listBundles()` 无参调用在 0.3.x 抛 `expected 1 argument(s), got 0`（首现 0.3.0-alpha.1 Client 网关严格校验），桌面禁用交还通道退化为 warn-only；根因——0.2 零参与 0.3 单参两线签名分叉且单形态修法必破另一线（0.2 网关同为严格校验）；修复——双尝试 fallback（`({})` 捕 arity 错回退 `()`）；预防——client.test.js 双形态 fake 用例 + 沙箱三线冒烟（rc.1/rc.4/0.2.2-rc.5 全绿）
+  - 声明面：devDeps 对齐 0.3.0-rc.1 线（client 三包 + cordis 4.2.0 = rc.1 vendored 精确值；dsh-client-store 死钉出清）；pretest 路径随 ui-primitives 布局迁移（src/ → src/client/settings-form/，真模型复现台保留）
+  - **source kind 迁移说明**：注入行 `kind: mm-image-archive` → `mm-resilience-image-archive`（命名空间防撞正本口径）；历史会话日志两族 kind 并存——渲染面均为官方折叠行、未知 kind fall through，无功能破损，仅 producer 标签不一致
+  - 治理面：checkJs typecheck 故事（strict 全绿）+ `--import` loader 迁移（ExperimentalWarning 清零）+ 契约断言入 node:test（104/104）+ ci.yml/preflight 发布门 + tgz 出库 + README/CHANGELOG 事实句修正
+- 锁定：104/104（83 → 104，净增 21 含负面/双形态/契约面）；整改终态门四步达成（R2 门）；沙箱三线准入+激活实证（0.3.0-rc.1 / 0.3.0-rc.4 / 0.2.2-rc.5）
+
 ## 0.0.3（2026-11-23）
 
 ### 经验沉淀入版 + OIDC 激活发布
