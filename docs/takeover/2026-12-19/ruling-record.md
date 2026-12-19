@@ -39,3 +39,32 @@
 - 维持现状/挂账项回写：无（全部按默认起草待追认执行；#12 F5 为 watchlist）。
 - 挂账项处置：F5 → watchlist（触发：下次 client 改版或用户令）；责任方=仓维护者，回看节点=T-B7 复盘。
 - 整改终态达成：**2026-12-19 达成**（R2 审核门通过）——四步证据：① 初筛归零：legacy-diagnose 复跑 9 findings，原 14 条逐条三态对账（8 已修引提交号 / 4 有意偏离或挂账有据 / 2 人工面已核），新 P0/P1/P2 = 0（`r2-review-d3d8.md` 步1 节）；② 补装验证全绿：D6 契约 5/5 + D7 pack 18 files / preflight exit 0（同报告步2）；③ 门序绿：typecheck exit 0 + test 104/104 + ExperimentalWarning 0，build 步按纯 JS 仓形态记「不适用——无构建链，原文 client」（步3）；④ 工作树干净 + lockfile 同步（frozen install "Already up to date"、--lockfile-only 无失同步段）（步4）。附：B7 观察项已裁——cordis devDep 升 4.2.0（rc.1 线 vendored 精确值），typecheck+test 复绿。
+
+---
+
+## 追认处置表（D10c 终审配套——逐项「追认/翻项」的可执行路径）
+
+**通则**：追认 → 该项无动作（默认值已执行且过审），仅状态翻「已追认」；**全部 13 项有结论后发布链解锁**。翻项 → 按下表「翻项处置」执行，涉代码回滚的项须重跑对应验证面后再回终审。
+
+| # | 项（默认=已执行） | 翻项处置（若不追认） | 处置后须重过的验证面 |
+| --- | --- | --- | --- |
+| 1 | kind 改名（已落 b143ae4 后续 576731e） | 回滚改名：git revert 相关 hunk（src/blocks.js + 8 测试断言 + docs 4 处）+ 落 ADR 记录有意偏离 | blocks/entry/integration 测试组 + preflight |
+| 2 | 中文文案三簇记录接受 | 翻为 locale 化 → 转入 SPEC 门 N1 流（不直接动手） | SPEC 门自持 |
+| 3 | tgz 出库 + store 死钉出清 | 恢复 git 追踪（`git add` 两 tgz）+ devDep 回补——**不建议**（F2 实证死钉） | install/test |
+| 4 | pretest 改路径 | 改回旧路径即红（0.3 布局下不存在）——不可行；仅可改 vendor 仓内副本形态 | repro-form-model 全组 |
+| 5 | ci.yml 已装 | 删文件即可 | — |
+| 6 | preflight 已装并接入 | 摘 release.yml 插入步 + 删脚本 | release 演练 |
+| 7 | 契约断言已入 node:test | 删 tests/contract-patch.test.js | test 计数回 99 |
+| 8 | 文档事实修正已落 | git revert db80520 | — |
+| 9 | 空 catch 补名 4 处 | git revert 对应 hunk | typecheck |
+| 10 | peer 双线保留 | 抬下界至 0.3 → listBundles 可简化单形态 + R2 双 profile 验收减半；**须重走 D3 声明面 + D9 旧线通道作废** | D3+D9 面全重跑 |
+| 11 | name export 已补 | git revert 一行 | entry 测试 |
+| 12 | console.info watchlist | 升为随批降噪 → 一行改动 + client.test 补断言 | client 测试组 |
+| 13 | `--import` 迁移已落 | 回滚 `--loader` 形态（双文件合一）——ExperimentalWarning 回归 | test 全量 |
+
+**发布链解锁后的执行序列**（逐命令，先 main 后 tag）：
+1. `git push origin main`（fast-forward，远端 HEAD == 本地 main 旧位，13+1 笔逐笔保留——禁 squash：CHANGELOG 0.0.4 引用 b143ae4…aabf5c2 内部提交号）
+2. `git tag -a v0.0.4 -m "v0.0.4 — DSH 0.3-line adaptation and takeover governance" f091677`
+3. `git push origin v0.0.4` → release.yml OIDC 自动发布（test → pack → preflight 白名单门 → GitHub Release → npm publish）
+4. 三验：`npm view dsh-mm-resilience versions --registry https://registry.npmjs.org` 出 0.0.4 ／ `dist.shasum` 与本地 tarball 一致 ／ GitHub Release 在档
+5. 生产首装 0.0.4（`<dsh> plugin --profile <目标> add dsh-mm-resilience`）+ GUI 面逐项验证（插件页详情非 README 回退／设置卡渲染保存恢复／开关对称／历史会话两族 kind 并存渲染）
