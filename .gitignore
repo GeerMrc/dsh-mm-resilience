@@ -3,4 +3,5 @@ node_modules/
 .DS_Store
 .compiled/
 dist-artifacts/
+*.tgz
 .env*

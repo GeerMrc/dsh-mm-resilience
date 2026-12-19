@@ -19,6 +19,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test # includes pretest tsc gate
       - run: mkdir -p dist-artifacts && npm pack --pack-destination dist-artifacts
+      # Whitelist gate BEFORE any side effect: the chain below creates the
+      # GitHub Release and publishes; a tree that cannot publish must fail
+      # here, not with the release and its tag already in place.
+      - run: node scripts/release-preflight.mjs --tarball dist-artifacts/*.tgz
       - name: GitHub Release with tarball
         run: gh release create "$GITHUB_REF_NAME" --generate-notes dist-artifacts/*.tgz || gh release upload "$GITHUB_REF_NAME" dist-artifacts/*.tgz --clobber
         env:

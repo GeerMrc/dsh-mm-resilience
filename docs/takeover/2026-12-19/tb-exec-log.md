@@ -251,3 +251,32 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 
 - 技术债：无新增。known-limit：disabled 通用规则仅解析列 0 行块（与模板语义一致；信封内缩进行不属该规则对象）。
 - 下一步：交 D7（CI/preflight 补装）。
+
+## D7 — CI/preflight 补装 + tgz 出库
+
+- 状态：已完成（待独立审核 R2）
+- 提交：`chore(takeover): add ci workflow, release preflight gate, untrack tarballs`
+- 改动面：
+  - `.github/workflows/ci.yml` 新建（on push/PR to `main`；steps = checkout@v4（persist-credentials: false）→ pnpm/action-setup@v4（读 packageManager pnpm@10.11.0）→ setup-node@v4（node 22 + pnpm cache + registry-url）→ `pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm test`；permissions contents: read）。action 版本与 registry 配置逐项对齐 release.yml；模板的 build/typecheck:client/matrix/排演步按任务书六步枚举裁去（本仓无 build 步、无 typecheck:client script，test 内嵌 pretest tsc 门）。
+  - `scripts/release-preflight.mjs` 自模板复制，**唯一适配点 = 占位符 allowlist**：模板 tarball 面对全部 packed 文本扫 `<...>` 组且调用侧白名单为空，本仓合法角括号三处会被误伤——CHANGELOG 的 `providers.<route>.requestImagePixelBudget`（官方字段名路径）、CHANGELOG 的 `<p>`（官方 help 渲染元素名）、cordis.patch.yml 注释引用的宿主报错 `patch: entry "<id>" not found`。按模板文档化的调用方义务加 `REPO_PLACEHOLDER_ALLOWLIST = [/^<route>$/, /^<p>$/, /^<id>$/]`（锚定精确字面量，非宽模式）并接入 tarball 调用。其余零改动：脚本自身读 `../package.json`（无包名硬编码）、files 白名单/exports/locale 双卡规则与本仓形态（`./locale/*.json` exports、docs/plugin-page 双卡、无 lib/）直接对上。
+  - `.github/workflows/release.yml`：`npm pack` 之后、`gh release create` 之前插 `node scripts/release-preflight.mjs --tarball dist-artifacts/*.tgz`（选位于 GitHub Release 创建前 = 脚本自述「任何副作用之前失败」的最强位）。tag 触发链（on push tags v*）、OIDC trusted publishing（id-token: write、无 NPM_TOKEN）、npm@11 升级步均未触碰；与 ci.yml 触发器（push/PR to main）零重叠。
+  - tgz 出库：`git rm --cached dsh-mm-resilience-0.0.1.tgz dsh-mm-resilience-0.0.2.tgz`（盘上文件保留，`git check-ignore` 双件命中）+ `.gitignore` 加 `*.tgz`。
+
+### 证据（node v22.23.2 + pnpm v10.11.0，2026-12-19）
+
+- ① ci.yml 本地等效序：`pnpm install --frozen-lockfile` exit 0（Lockfile up to date）→ `pnpm typecheck` exit 0 → `pnpm test` **104/104**（`# tests 104 / # pass 104 / # fail 0`，duration 193.7ms），与 D6 后基线持平、无删例。
+- ② `npm pack --pack-destination dist-artifacts` exit 0（dsh-mm-resilience-0.0.3.tgz，18 files，shasum 32587368c4b81bc2ab5b7991c99a23d410b26674）→ `node scripts/release-preflight.mjs --tarball dist-artifacts/*.tgz` **exit 0**，输出 `release pre-flight: tarball ok — dist-artifacts/dsh-mm-resilience-0.0.3.tgz`。
+- ③ `git ls-files '*.tgz'` 输出空。
+- ④ 双 workflow `yaml.safe_load` 过（release.yml + ci.yml）。
+- ⑤ dist-artifacts 已清理（.gitignore 含 `dist-artifacts/` 与 `*.tgz`，未入库）。
+
+### 红路自证（超出任务书验收枚举，加固 R2 证据面）
+
+- **locale 出库红路**：临时从 package.json files 移除 `locale` → 重新 pack → preflight exit 1，双报 `"locale/en.json" / "locale/zh.json" exists in the source tree but is missing from the tarball (…silent README fallback)`；package.json 回拷还原（`git diff --stat package.json` 零行）。
+- **allowlist 窄度红路**（导入脚本导出的 `scanPlaceholders` 单测式）：README 行含 `<plugin-id>` + 三 allowlist 字面量 → 仅报 `README.md:1: <plugin-id>`（allowlist 三字面量全放行）；CHANGELOG 行的 `<plugin-id>` 按模板 V9-24 设计豁免（CHANGELOG 条目内 token 组引历史不算未填占位）——allowlist 未误伤真实占位符检出。
+
+### 遗留与移交
+
+- 技术债：无新增。known-limit：REPO_PLACEHOLDER_ALLOWLIST 为全局（不分文件）精确字面量三枚——未来真占位符恰好同名 `<route>`/`<p>`/`<id>` 的概率可忽略，出现时按白名单注释扩张纪律改。
+- ci.yml 在 GitHub 侧的首跑留待 push 后自然发生（本仓整改分支 merge to main 前无 CI 触发面）；本地等效序已按验收①锚定。
+- 下一步：交 D8（文档修正包）。

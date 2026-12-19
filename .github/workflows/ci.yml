@@ -1,0 +1,38 @@
+# CI gate: the local close-out wall (install --frozen-lockfile -> typecheck ->
+# test), replicated on GitHub for every pull request and every push to main.
+# `pnpm test` already runs the pretest tsc gate, so typecheck runs first only to
+# name the failing face precisely. Nothing here publishes: the tag-triggered
+# release.yml owns pack/publish, and its preflight step owns the tarball
+# whitelist — no second pipeline overlaps this one.
+# Action versions and registry config mirror release.yml; node 22 matches
+# engines.node (>=22.19) and the takeover verification baseline; pnpm comes
+# from the packageManager field.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
