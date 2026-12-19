@@ -198,3 +198,56 @@ name export: dsh-mm-resilience
 - `pnpm test`：**99/99**（`# tests 99 / # pass 99 / # fail 0`）。
 - ExperimentalWarning：迁移前 2 条/run → 迁移后 **0**（grep -ic experimental = 0）。
 - 中断现场保全：中断时工作树 20 文件 M + 2 新文件未提交；补完与修复后单笔提交。
+
+## D6 — 契约测试剥壳（node:test 形态）
+
+- 状态：已完成（待独立审核 R2）
+- 提交：`test(contract): port template contract assertions to node:test`
+- 新文件：`tests/contract-patch.test.js`（5 用例，node:test + assert/strict，零 vitest 依赖）
+
+### 与 contract.test.js 的差异面合并说明
+
+模板取材 `/Users/aibot/.zcode/skills/dsh-plugin-dev/templates/tests/{patch.spec,package-meta}.ts`，剥壳为 node:test 形态；现有 contract.test.js 已锁面**不重复立例**，仅补差异面：
+
+| 契约面 | contract.test.js 已锁 | D6 补齐（contract-patch.test.js） |
+| --- | --- | --- |
+| patch insert 信封 | 文件级正则（`/- insert:/`、id/name 子串各自散在全文） | **块级**：行锚定信封形状 + 信封块内 `name:` 值 == `pkg.name`（绑定比较，非字面量） |
+| disabled 行限 | 无 | 通用形态：列 0 行块中任何 `disabled: true` 的 id 必匹配 `/^ui-settings-/`（当前零 disabled，未来加行即生效） |
+| 三腿一致第三腿 | client 半部 id 以**硬编码字面量** `'dsh-mm-resilience'` 断言 | 提取 `__ModuleLoader__.load({ id: '…' })` 字面量 **== `pkg.name`**（信封测试经 `insertName() === pkg.name` 锁前两腿，传递闭合三腿；改名漂移即红） |
+| files 白名单 | 无 | 含 `locale`、`docs/plugin-page.zh.md`、`docs/plugin-page.en.md`、`cordis.patch.yml` |
+| exports `./client`/`./locale/*.json` | 已锁（exports map 精确键集用例） | 不重复 |
+| locale meta title/description、meta.detail 落盘存在性 | 已锁（两用例） | 不重复 |
+| engines.dsh | 无（仅 engines.node） | 存在且 == peer `@deepseek-ai/dsh-llm` range（D3 双声明防漂移锁） |
+
+模板面未移植项（裁定记录）：patch.spec 的 ADR 豁免分支（本仓无 `docs/decisions/` 机制，任务书明定严格形态）；package-meta.spec 的构建产物面（本仓 src 原样发布、无 build）、README.en 双语对面（本仓无 README.en.md）、plugin-page 行数对齐/占位符面（任务书未列，超出 D6 枚举面）。
+
+### 剥壳过程中的两处正则加固（红路预检发现，R2 关注点）
+
+1. **行锚定**：模板信封正则无 `^` 锚定，注释形态 `# - insert:` 仍含 `- insert:` 子串会被误读为信封在位（假绿）。剥壳版信封断言用 `/^- insert:…/m`，`insertName()` 用 `(?:^|\n)` 锚定——注释行不再匹配，任务书红路形态（注释 insert 行）得以真实生效。
+2. **m 旗标陷阱**：`insertName()` 若整式加 `m`，lookahead `\s*$` 的 `$` 退化为任意行尾，惰性捕获在信封首行行尾即提前截断、`name:` 行掉出捕获块（实测假红：`insert row carries no name`）。修复：仅以 `(?:^|\n)` 锚定行首、`$` 保持输入末尾语义（模板原语义）。
+
+### 红路自证（验收②，2026-12-19，node v22.23.2）
+
+- 手法：`sed -i '' 's/^- insert:/# - insert:/'`（仅注释 insert 行，无破坏性；package.json name 改名方案弃用——会级联打红既有字面量断言面）。
+- 红证（`node --test tests/contract-patch.test.js`，5 用例 4 绿 1 红）：
+
+```
+not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name equals the package name
+  error: |-
+    The input did not match the regular expression /^- insert:\s*\n\s*- id:\s*\S+\s*\n\s*name:\s*\S+/m. Input:
+    …'# - insert:\n' + '    - id: mm-resilience\n' + '      name: dsh-mm-resilience\n'
+```
+
+- 还原（备份回拷 + `git diff --stat cordis.patch.yml` 空）后复跑：**104/104 全绿**。
+- 附证（disabled 通用形态合成行验证，不改仓文件）：`- id: ui-settings-foo` + `disabled: true` 通过、`- id: official-runtime` + `disabled: true` 拒绝——「未来加行即生效」成立。
+
+### 用例计数与验证（验收①③）
+
+- `pnpm test`：基线 99（c720e40 复跑 99/99 确认）+ 新 5 = **104/104**（`# tests 104 / # pass 104 / # fail 0`），无删例。
+- `pnpm typecheck`：exit 0（新文件在 tsconfig `tests/**/*.js` include 内，checkJs strict 全标注，无 @ts-expect-error）。
+- 新文件无 vitest import；`node:test` + `node:assert/strict` 与仓内既有测试同构。
+
+### 遗留与移交
+
+- 技术债：无新增。known-limit：disabled 通用规则仅解析列 0 行块（与模板语义一致；信封内缩进行不属该规则对象）。
+- 下一步：交 D7（CI/preflight 补装）。
