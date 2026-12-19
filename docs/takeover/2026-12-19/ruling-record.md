@@ -36,4 +36,4 @@
 - 豁免 revoke 计划：不适用（0a = A 适配案，无豁免通道使用）。
 - 维持现状/挂账项回写：无（全部按默认起草待追认执行；#12 F5 为 watchlist）。
 - 挂账项处置：F5 → watchlist（触发：下次 client 改版或用户令）；责任方=仓维护者，回看节点=T-B7 复盘。
-- 整改终态达成：`<!-- 待 T-B5 回填：日期 + 四步证据 -->`
+- 整改终态达成：**2026-12-19 达成**（R2 审核门通过）——四步证据：① 初筛归零：legacy-diagnose 复跑 9 findings，原 14 条逐条三态对账（8 已修引提交号 / 4 有意偏离或挂账有据 / 2 人工面已核），新 P0/P1/P2 = 0（`r2-review-d3d8.md` 步1 节）；② 补装验证全绿：D6 契约 5/5 + D7 pack 18 files / preflight exit 0（同报告步2）；③ 门序绿：typecheck exit 0 + test 104/104 + ExperimentalWarning 0，build 步按纯 JS 仓形态记「不适用——无构建链，原文 client」（步3）；④ 工作树干净 + lockfile 同步（frozen install "Already up to date"、--lockfile-only 无失同步段）（步4）。附：B7 观察项已裁——cordis devDep 升 4.2.0（rc.1 线 vendored 精确值），typecheck+test 复绿。
