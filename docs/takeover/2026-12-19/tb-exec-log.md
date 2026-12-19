@@ -386,4 +386,20 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 | — | register 迁移（D1）实机 | ✅ | 多模态路由工具可用 + 文本路由精确排除 |
 | T6-T8 | 设置卡/开关对称/旧会话 | 单元+fake 覆盖（R1/R2 门），GUI 面待桌面转正后日常使用观察（T8 旧 kind 会话在桌面 profile 在档，升级后自然回放） |
 
+## 发布链执行与三验（2026-12-19，E2E 全绿 + 清场完成后）
+
+前置条件核验：追认 13 项（2e27873）✅ + E2E 门全绿（76affc7）✅ + 清场（/tmp/mmrs-* 归零、真实 home 甄别复核——`profiles/node_modules` 为宿主常态、workspace.json "e2e" 命中为 session UUID 子串、desktop profile 无本地包残留）✅。
+
+| 步骤 | 结果 | 证据 |
+| --- | --- | --- |
+| main fast-forward 推送 | ✅ | bdd15bd→76affc7，21 笔逐笔保留（禁 squash），`git push origin main` 无 force |
+| tag v0.0.4 | ✅ | annotated tag 打于 f091677（D10b 裁定：tag 锚 release 提交，其后 8 笔均为治理文书零代码差异） |
+| release.yml OIDC | ✅ | run 50502187280：test→pack→preflight（白名单门）→GitHub Release→npm publish 全绿；log 末行 `+ dsh-mm-resilience@0.0.4` |
+| 三验① npm 版本 | ✅ | `npm view dsh-mm-resilience@0.0.4 version --registry https://registry.npmjs.org` = 0.0.4（registry 索引传播约 5 分钟后上线）；engines.dsh `>=0.2.0-rc.1 <0.4.0` + peer dsh-llm 同 range 在元数据正确呈现 |
+| 三验② shasum | ✅ | registry `dist.shasum = 739d2a3d7e492422c03267516d73dc453ccaf690` == GitHub Release 下载 tarball 本地 shasum 完全一致；`dist.integrity` 与 CI pack/publish 双步日志 integrity 锚一致 |
+| 三验③ GitHub Release | ✅ | v0.0.4 非草稿在档，含 tarball 资产；body 为自动 changelog 对比链接（正式变更记录在 CHANGELOG.md） |
+| CI 首跑（裁定 #5 ci.yml） | ✅ | run 50502184628：Install→Typecheck→Test 全绿（main 首推即跑） |
+
+发布后清尾：/tmp 下载的验证 tarball 已删。watchlist 新增：release.yml 平台注记 Node.js 20 actions 弃用警告（actions/checkout@v4 等被强制 Node 24 运行——GitHub 平台面，非本仓代码，下次 workflow 维护批顺手升级 action 版本即可）。
+
 条件发布批准条件（用户指令「web 测试端口实测验证没问题后，再发布」）**已满足** → 清场 → 发布链。
