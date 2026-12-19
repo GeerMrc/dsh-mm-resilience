@@ -354,3 +354,20 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 
 ### 清理
 三个沙箱 DSH_HOME、/tmp/rc4line、/tmp/rc0225line、/tmp/mmrs-shim 已删除；dist-artifacts 保留至 D10（重 pack 0.0.4）。
+
+## E2E 实测 · 事件流审核记录（2026-12-19 晚，web 测试端口 + headless 双路）
+
+**测试环境**：隔离 DSH_HOME web profile（0.0.4 tarball + 生产 provider 行 + 凭证 env 回退层注入）；模型 hh/sz Qwen3.8-27B-FP8（多模态）与 zai-coding-cn glm-5.3-flash（纯文本）；session 日志 zstd 解压逐事件审核。
+
+### 实机已验证（证据=事件流）
+- **T3 mm_view_image 正面**：web 会话两次调用（seq 29/80），attachmentId sha256 解析成功、像素返回、模型据此作答——工具注册（D1 迁移）在 0.3.0-rc.1 实机生效 ✅
+- **T4 零重发 egress（核心机制）**：三对同 callId 事件（25→32、37→46、86→95）——append 原图事件 → 下一 pre-step 被 `surfaceOp {op:replace, startSeq:X, endSeq:X}` + `sourceEventSeqs:[X]` 整体替换为 `offloaded:true` 版本——rode-once 栅栏 + 出仓替换实机工作，图片字节仅随单次派生请求 ✅（会话另见模型以 bash+PIL 做像素级颜色分析，行为正常）
+- **T5 负面门控（发布硬门槛）**：headless zai-coding-cn/glm-5.3-flash（无 image 能力声明）路由上，模型自报完整工具清单 24 项：**含官方 read_image、不含 mm_view_image**；事件流全文零命中——0.3 AgentToolRegistry 迁移的 when 门控在非多模态路由精确排除插件工具 ✅（R1 审核指定的必验负面用例，实机闭环）
+- 附带：agent 循环多步工具编排、session 持久化、标题生成、job 系统全正常（116 事件零异常）
+
+### 待补一项（用户侧一步）
+- **T1/T2（用户消息图片贴入 → offload+describe+归档行）**：本轮用户消息为 @ 路径文本（非图片附件），该通道未触发——需一次真实拖拽/选择图片文件入输入框。机制面共享已验证的同一 rewrite 机器，且 integration.test.js A 用例（首请求零图片字节）在 104 用例内——风险低，但实机补验为佳。
+
+### 环境攻坚留档（凭证层）
+- key 实存 `~/.dsh/.credentials.yaml`（托管存储，非 launchd env——早前「launchctl set」为退出码误判）；桌面 CLI 进程凭证挂载锚真实 home，沙箱 `.credentials.yaml` 复制不被读（金丝雀证伪）；正典接入=env 回退层从存储静默导值（六 ref）。
+- 空串 env 毒化教训：`export X="$(launchctl getenv X)"` 空 export 会使凭证判缺失——unset 后走真值或干脆不导。
