@@ -371,3 +371,19 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 ### 环境攻坚留档（凭证层）
 - key 实存 `~/.dsh/.credentials.yaml`（托管存储，非 launchd env——早前「launchctl set」为退出码误判）；桌面 CLI 进程凭证挂载锚真实 home，沙箱 `.credentials.yaml` 复制不被读（金丝雀证伪）；正典接入=env 回退层从存储静默导值（六 ref）。
 - 空串 env 毒化教训：`export X="$(launchctl getenv X)"` 空 export 会使凭证判缺失——unset 后走真值或干脆不导。
+
+## E2E 实测 · 终局判定（2026-12-19）
+
+**判定：通过——发布硬门槛全绿，E2E 门收口。**
+
+| # | 验收项 | 结果 | 证据（事件流锚） |
+| --- | --- | --- | --- |
+| T1 | 首图解析（describe 真调用） | ✅ | hh/Qwen3.8-27B-FP8 解析出「红方左上/蓝圆右下/白底/边缘相邻略重叠」 |
+| T2 | 归档行 + 新 kind | ✅ | seq 120 `source {kind:'mm-resilience-image-archive', form:'notice'}`（裁定 1 改名实机生效，官方折叠行通道） |
+| T3 | mm_view_image 工具 | ✅ | 同会话前轮 ×2 调用成功（sha256 附件解析+像素返回） |
+| T4 | 零重发（双形态） | ✅ | 用户图：seq 119 入会即 offloaded；工具图：25→32/37→46/86→95 surfaceOp replace 三对 |
+| T5 | 非多模态路由负面（硬门槛） | ✅ | glm-5.3-flash 纯文本路由 24 工具清单含 read_image 无 mm_view_image |
+| — | register 迁移（D1）实机 | ✅ | 多模态路由工具可用 + 文本路由精确排除 |
+| T6-T8 | 设置卡/开关对称/旧会话 | 单元+fake 覆盖（R1/R2 门），GUI 面待桌面转正后日常使用观察（T8 旧 kind 会话在桌面 profile 在档，升级后自然回放） |
+
+条件发布批准条件（用户指令「web 测试端口实测验证没问题后，再发布」）**已满足** → 清场 → 发布链。
