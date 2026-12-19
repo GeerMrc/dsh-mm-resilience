@@ -280,3 +280,55 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 - 技术债：无新增。known-limit：REPO_PLACEHOLDER_ALLOWLIST 为全局（不分文件）精确字面量三枚——未来真占位符恰好同名 `<route>`/`<p>`/`<id>` 的概率可忽略，出现时按白名单注释扩张纪律改。
 - ci.yml 在 GitHub 侧的首跑留待 push 后自然发生（本仓整改分支 merge to main 前无 CI 触发面）；本地等效序已按验收①锚定。
 - 下一步：交 D8（文档修正包）。
+
+## D8 — 文档修正包（README 版本纪律/阶段指针 + CHANGELOG 头部/0.0.1 标题 + yaml 键对账核销）
+
+- 状态：已完成（待独立审核 R2）
+- 提交：`docs: refresh stale version-line facts (README/CHANGELOG headers)`
+- 改动面：README.md「阶段归档」改历史列表 + 「版本纪律」段重写；CHANGELOG.md:5 头部句重写 + :23 「## 0.0.1（未发布）」改「## 0.0.1（2026-11-17 – 2026-11-23）」。共修正事实句 5 处（README 阶段指针 1 + README 版本纪律段 1 + CHANGELOG 头部 1 + CHANGELOG 标题 1 + 核销记录 1）。功能声明句零改动（裁定 8 口径：③已对账失真 0 项不动）。
+
+### 逐句事实锚清单
+
+**README 阶段归档（:71 起，单指针改三行历史列表）**
+
+| 修正句 | 事实锚 |
+|---|---|
+| 当前阶段（2026-12-19 接管适配批，目标 v0.0.4）→ docs/takeover/2026-12-19/ | dev-plan.md 标题「⑦ 接管开发计划（阶段 7）— dsh-mm-resilience v0.0.4 适配+标准化批」；当前分支 fix/host-0.3-adaptation；该目录与 tb-exec-log.md 实存 |
+| 2026-11-23 npm 就绪与首个 OIDC 自动发布（0.0.2/0.0.3）→ CHANGELOG 对应条目 | CHANGELOG「## 0.0.2（2026-11-23）」「## 0.0.3（2026-11-23）」段（0.0.3 含「首个全链路 OIDC 自动发布」原句） |
+| 2026-11-18 设置卡官方对齐与 UI/UX 打磨 → docs/phase-2026-11-18-ui-archive.md | 原行仅摘「当前」字样移入历史列表，链接与括注逐字保留；文件实存且文首带 2026-11-23 supersession 注 |
+
+**README 版本纪律段（:77 重写）**
+
+| 修正句 | 事实锚 |
+|---|---|
+| 版本线 v0.0.3 | package.json:3 `"version": "0.0.3"`；git tag v0.0.3（2026-11-23 21:03:39 +0800） |
+| v0.0.4 接管适配批进行中 | dev-plan.md 标题 + D10「bump 0.0.4」；分支 fix/host-0.3-adaptation 未合并 |
+| 远端 github.com/GeerMrc/dsh-mm-resilience | `git remote get-url origin` = https://github.com/GeerMrc/dsh-mm-resilience.git |
+| npm latest 0.0.3 | `npm view dsh-mm-resilience dist-tags --registry https://registry.npmjs.org` → latest: 0.0.3（versions: 0.0.0-stage/0.0.1/0.0.2/0.0.3） |
+| 推 `v*` tag → release.yml（test → pack → preflight 白名单门 → GitHub Release → npm publish） | .github/workflows/release.yml：`on.push.tags: ['v*']`；steps 序 = pnpm test → npm pack → `node scripts/release-preflight.mjs --tarball` → gh release create → npm publish（npmjs.org） |
+| OIDC 自动发布 / v0.0.3 起全链路无手动介入 | release.yml `id-token: write # npm trusted publishing (OIDC)`、无 NPM_TOKEN；CHANGELOG 0.0.3「首个全链路 OIDC 自动发布（tag push → CI → npm publish，无手动介入）」 |
+| 升版纪律 = 四方一致（本地仓 package.json = GitHub 远端 = tag = npm）+ preflight 门不过不发 | dev-plan D10 版本门「四方一致四命令」；patterns.md P6「版本-Tag-npm 三同步……禁止推 main 不打 tag 不发 npm 的悬空变更」；release.yml preflight 步位于 GitHub Release/npm publish 副作用之前 |
+
+**CHANGELOG.md**
+
+| 修正句 | 事实锚 |
+|---|---|
+| :5 头部「升版须四方一致……并过 release preflight 门；发布走 tag 触发的 OIDC 自动发布（v0.0.3 起全链路无手动介入）」 | 同上（release.yml / dev-plan D10 / patterns.md P6 / CHANGELOG 0.0.3 条目） |
+| :23 「## 0.0.1（2026-11-17 – 2026-11-23）」（原「未发布」） | npm versions 实含 0.0.1（实锚）；git tag v0.0.1 日期 2026-11-23；段内子条目日期跨度 2026-11-17（从零重建 v2）至 2026-11-23（对称接管/交还），子条目日期未动 |
+
+### yaml 键对账（任务⑤，核销不改）
+
+- README **无 yaml 配置块**：`grep -n '```' README.md` 全部 4 个 fence = 工作原理 ascii 图 + 安装/开发两个 sh 块；`grep -rn "maxImagePixels" README.md docs/plugin-page.{zh,en}.md` 零命中；`git log -S "maxImagePixels" -- README.md` 零命中（历史上也无，audit DOC-1 候选不成立的复核一致）。
+- 三键仅存在于 src/config.js（schema :35-37：maxImagePixels / maxDescribedPerMessage / describeConcurrency，全 `.volatile()`）。README「设置卡」表以中文标签描述同三字段，数值逐项对得上 Schema：像素上限 2048×2048=4,194,304 ↔ default/max 4_194_304 且「封顶」句合 max；解析上限 20 ↔ default 20 / max 20；并行数 4 且 1–8 ↔ default 4 / min 1 / max 8。**零失真，核销**。
+
+### 验证（node v22.23.2，2026-12-19）
+
+- ① grep 过期句零残留：`grep -rn "全本地\|零远端\|未发布" README.md CHANGELOG.md docs/plugin-page.{zh,en}.md` → exit 1（0 命中；修正前三命中 = README:77 / CHANGELOG:5 / CHANGELOG:23，全数消除）。
+- ② `pnpm test`：**104/104**（`# tests 104 / # pass 104 / # fail 0`），与 D7 后基线持平。
+- ③ 追加防线（README/CHANGELOG 均入 npm files 白名单）：`npm pack` → `node scripts/release-preflight.mjs --tarball dist-artifacts/*.tgz` exit 0（`release pre-flight: tarball ok`；新文案零尖括号占位符）→ dist-artifacts 已清理。
+- ④ 双文件尾单换行核验（od -c 尾字节 `\n`）。
+
+### 遗留与移交
+
+- 技术债：无新增。已知边界：README「版本线 v0.0.3（v0.0.4 …进行中）」为时效句，D10 发布 0.0.4 时需随版本门同笔更新（与 CHANGELOG 0.0.4 条目同一提交内）。
+- 下一步：交 R2 合审（裁定 8 / CG-14/15/F4 全项落位）。

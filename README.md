@@ -70,8 +70,10 @@ pnpm test        # node --test（契约门/单测/契约保真集成/客户端�
 
 ## 阶段归档
 
-- 当前阶段（设置卡官方对齐与 UI/UX 打磨，2026-11-18）：[docs/phase-2026-11-18-ui-archive.md](docs/phase-2026-11-18-ui-archive.md)（含实测验证清单 A/B 与待讨论疑问 Q1–Q5）
+- 当前阶段（2026-12-19 接管适配批，目标 v0.0.4）：[docs/takeover/2026-12-19/](docs/takeover/2026-12-19/)（整改任务书与执行记录 [tb-exec-log.md](docs/takeover/2026-12-19/tb-exec-log.md)）
+- 2026-11-23 npm 就绪与首个 OIDC 自动发布（0.0.2/0.0.3）：[CHANGELOG](CHANGELOG.md) 对应条目
+- 2026-11-18 设置卡官方对齐与 UI/UX 打磨：[docs/phase-2026-11-18-ui-archive.md](docs/phase-2026-11-18-ui-archive.md)（含实测验证清单 A/B 与待讨论疑问 Q1–Q5）
 
 ## 版本纪律
 
-v0.0.1，全本地，零远端；升版与发布须经人工定夺。变更见 [CHANGELOG](CHANGELOG.md)。
+版本线 v0.0.3（v0.0.4 接管适配批进行中）；远端 [github.com/GeerMrc/dsh-mm-resilience](https://github.com/GeerMrc/dsh-mm-resilience)，npm latest 0.0.3。发布走 tag 触发的 OIDC 自动发布：推 `v*` tag → [release.yml](.github/workflows/release.yml)（test → pack → preflight 白名单门 → GitHub Release → npm publish），v0.0.3 起全链路无手动介入。升版纪律 = 四方一致（本地仓 `package.json` = GitHub 远端 = tag = npm）+ preflight 门不过不发（跨切纪律见 [patterns.md](docs/patterns.md) P6）。变更见 [CHANGELOG](CHANGELOG.md)。
