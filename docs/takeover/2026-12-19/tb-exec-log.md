@@ -332,3 +332,25 @@ not ok 1 - cordis.patch.yml: plugin row rides the insert envelope and its name e
 
 - 技术债：无新增。已知边界：README「版本线 v0.0.3（v0.0.4 …进行中）」为时效句，D10 发布 0.0.4 时需随版本门同笔更新（与 CHANGELOG 0.0.4 条目同一提交内）。
 - 下一步：交 R2 合审（裁定 8 / CG-14/15/F4 全项落位）。
+
+## D9 — 沙箱三线验证（host-upgrade 步 3；编排直执）
+
+**验证物**：`npm pack` 产物 dsh-mm-resilience-0.0.3.tgz（18 files，当前版本号——0.0.4 bump 属 D10，验证面=声明与代码）。
+
+### 三线结果
+1. **0.3.0-rc.1（已装宿主，桌面 CLI `/Applications/DeepSeek Harness.app/.../bin/dsh`）**：隔离 `DSH_HOME=/tmp/mmrs-smoke-Dmnm`，`plugin --profile mmrsmoke add <tarball>` 准入成功（`+ dsh-mm-resilience 0.0.3`）；`--dump-config` 行挂载（`- id: mm-resilience` / `name: dsh-mm-resilience`）；stderr 零 skippedBundles / 零 `dsh: warning` / 零 incompatible；profile package.json `dsh.profile.bundles = ["@deepseek-ai/dsh-base", "dsh-mm-resilience"]`（manifest 断言过）；`plugin list` 注册表枚举在装；headless 无 key 空转 45s+ 期间零激活告警（激活错误形态为 `dsh: warning: N entry did not activate`，未出现）。
+2. **0.3.0-rc.4（npm next 目标线 CLI 通道）**：本地解包 `@deepseek-ai/dsh@0.3.0-rc.5`……更正：`@0.3.0-rc.4` 直跑 `lib/bin.js`；**node 24 前置发现**——rc.4 CLI 在 node v22 下静默空转（exit 0 零副作用），v24.24.0 下正常（`--version` = 0.3.0-rc.4）：`node-24-22-3` 断代条目的独立 CLI 面实证（不影响插件本体——插件运行于宿主进程内）。pnpm 前置：非侵入 shim（宿主内嵌 pnpm.cjs 包装）入 PATH。隔离 DSH_HOME 下准入成功、deps/bundles 落档、dump 行挂载、零 skip/warning。
+3. **0.2.2-rc.5（旧线双线承诺）**：同法解包直跑（v22.23.2 可用）；隔离 DSH_HOME 下准入成功、bundles 落档、dump 行挂载、零 skip/warning——**双线准入承诺两线均实证**。
+
+### 泄漏事件与处置（四要素留档，T-B7 复盘素材）
+- 现象：0.2.2-rc.5 首跑时隔离变量名笔误（export `DSH_HOME0225` 而非 `DSH_HOME`），CLI 回落真实家目录创建 `/Users/aibot/.dsh/profiles/mmrs0225` 并装包。
+- 根因：shell 变量名与 CLI 读取名不一致；`dsh: initialized profile … at /Users/aibot/.dsh/...` 输出行即泄漏信号（沙箱规程以输出路径核对家目录前缀的检查点此前未显式列入）。
+- 修复：`rm -rf ~/.dsh/profiles/mmrs0225`；`ls ~/.dsh/profiles/` 还原为开工快照四项（desktop/headless/node_modules/web）；`find ~/.dsh -newermt` 复查——残留仅目录 mtime 元数据与用户桌面 app 自身活动（sessions/logs），非本轮写入。
+- 预防：隔离环境一律 `export DSH_HOME=$(mktemp -d …)` 原名原用；收尾三查增加一条「initialized profile 输出行路径前缀必须命中 $DSH_HOME」。
+
+### 未验项（如实分阶）
+- GUI 面（插件页详细介绍渲染非 README 回退、设置卡渲染/保存/恢复默认、开关对称、历史会话两族 kind 并存渲染）：**待用户在场**，并入 D10 终审。
+- 生产 profile 首装：生产四 profile 均无本插件（重装=首装）；**随 D10 发布后以 npm 正式版安装**（`plugin add dsh-mm-resilience`），不预装本地 0.0.3 版号 tarball。
+
+### 清理
+三个沙箱 DSH_HOME、/tmp/rc4line、/tmp/rc0225line、/tmp/mmrs-shim 已删除；dist-artifacts 保留至 D10（重 pack 0.0.4）。
