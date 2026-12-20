@@ -4,6 +4,15 @@
 
 本插件遵循版本纪律：升版须四方一致（本地仓 = GitHub 远端 = tag = npm）并过 release preflight 门；发布走 tag 触发的 OIDC 自动发布（v0.0.3 起全链路无手动介入）。日期为本地时区。
 
+## 0.0.5（2026-12-21）
+
+### 治理批：英语言面补齐 + 有意偏离 ADR + 出包散文零角括号组（治理/文档批）
+
+- 现象：fleet 审计退役项「README 语言不对称」（README 仅中文，英文语言面缺失）；出包散文存三处历史角括号字面组（CHANGELOG 两处引用性字面 + cordis.patch.yml 注释一处），与零占位符出包门不同口径；三件工程形态（两参 register 的 0.2 线回退 / pretest 编译官方 internals / 纯 JS 直发无构建链）缺有意偏离 ADR 在档
+- 改动面：新增 README.en.md（essentials 英译：插件职能与工作原理/配置速览表（config 键原样：maxImagePixels / maxDescribedPerMessage / describeConcurrency）/安装（npm 裸名 dsh-mm-resilience；发布形态 npm publish ./dist-artifacts/dsh-mm-resilience-*.tgz）/版本纪律含默认分支 main）并收录入 files 白名单（README.md 之后）；新增 docs/decisions/adr-0001-deliberate-deviations.md（三件有意偏离在档，各注明扫描器行与守护；不入 files 白名单，出包零治理文档）；三处历史角括号字面组具体化改写（官方字段路径的变量段改写为「路由键」、HTML 元素名改叙述式、host 加载器错误引文的插值段以省略号代替）——出包散文零角括号组，仓内 scripts/release-preflight.mjs 的三条 allowlist 从此零命中（保留不碍）
+- 影响：零用户可感行为变更；纯文档/治理面补齐——治理批 patch（versioning §1b 同类：纯声明面 = patch）
+- 验证：typecheck exit 0；suite 104/104（含 pretest tsc 门）；pnpm pack 后 tarball 内 README.en 计数=1；出包文本面角括号 grep=0；skill release-preflight 暂存态对 0.0.5 tarball exit 0；DSH_HOME 隔离安装冒烟（manifest 行在/无 skippedBundles/零 boot-warning）；独立审计批（M4）门输出另行归档
+
 ## 0.0.4（2026-12-19）
 
 ### DSH 0.3 线跨线适配 + 接管标准化治理（定夺/适配批）
@@ -51,7 +60,7 @@
 - 根因：桌面端自动更新未纳入开发流程的版本对齐检查（0.2.2-rc.2 时代曾因同因返工）
 - 修复：①三 devDeps（primitives/ui-settings/settings）精确钉 0.2.2-rc.5，全套回归 73/73（pretest 以 rc.5 发布源码编译真模型=类型兼容实证）②harness fetch origin 获 dsh-v0.2.2-rc.3/4/5 tag；核实 rc.3→rc.5 的 settings-form 三文件与 tag 逐字一致、llm-pi-ai/attachment 图片管线零变更——插件零适配
 - 预防：后续源码审核一律引用 `dsh-v0.2.2-rc.5`（或更新 tag），不再用 f3803c9697；桌面每次升级后核对 devDeps/tag 对齐
-- 附带澄清（同日审核）：profile `cordis.patch.yml` 中 `providers.<route>.requestImagePixelBudget` 为官方字段名、插件设置卡保存 fan-out 写入（值=官方默认，存在性覆盖语义；"恢复默认"→保存即 fan-out unset 消行）；插件自身在该文件零持久化（无 mm-resilience 段）
+- 附带澄清（同日审核）：profile `cordis.patch.yml` 中 `providers.路由键.requestImagePixelBudget` 为官方字段名（路由键=各 pi-ai 路由 id）、插件设置卡保存 fan-out 写入（值=官方默认，存在性覆盖语义；"恢复默认"→保存即 fan-out unset 消行）；插件自身在该文件零持久化（无 mm-resilience 段）
 
 
 ### 2026-11-19 描述呈现重构：气泡回归原生，描述走官方上下文注入行（用户定夺 A 方案）
@@ -153,7 +162,7 @@
 
 - 「重新应用到全部路由」改用**已提交值**（此前误取未保存草稿，可能把无效值写向全部路由）
 - ⓘ 帮助正文本地化（此前硬编码中文；现为 zh/en 字典 
- 分行字符串，逐行 `<p>` 渲染，官方 help 样式）
+ 分行字符串，逐行渲染为 `p` 元素，官方 help 样式）
 - 路由写入的传输失败与版本冲突分文案（此前网络错误被误报为"版本冲突"）
 - 移除 slots.inject 被忽略的第三参数；locale meta 一行小字刷新为当前字段语义
 
